@@ -1,0 +1,293 @@
+import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import { AppShell } from "@/components/app-shell";
+import { getRecipe, type Ingredient } from "@/lib/recipes";
+import { Minus, Plus, ArrowLeft, Heart, Share2, Check, Plus as PlusIcon, X } from "lucide-react";
+import { useMemo, useState } from "react";
+
+type NoteEntry = { id: string; date: string; text: string };
+// cooked-state removed: "I cooked this" CTA was deprecated
+
+export const Route = createFileRoute("/recipe/$id")({
+  loader: ({ params }) => {
+    const recipe = getRecipe(params.id);
+    if (!recipe) throw notFound();
+    return { recipe };
+  },
+  head: ({ loaderData }) => ({
+    meta: loaderData
+      ? [
+          { title: `${loaderData.recipe.title} — Heirloom` },
+          { name: "description", content: loaderData.recipe.subtitle },
+          { property: "og:title", content: loaderData.recipe.title },
+          { property: "og:description", content: loaderData.recipe.subtitle },
+          { property: "og:image", content: loaderData.recipe.image },
+        ]
+      : [],
+  }),
+  notFoundComponent: () => (
+    <AppShell>
+      <div className="text-center py-32 text-muted-foreground">Recipe not found.</div>
+    </AppShell>
+  ),
+  errorComponent: () => (
+    <AppShell>
+      <div className="text-center py-32 text-muted-foreground">Something went wrong.</div>
+    </AppShell>
+  ),
+  component: RecipePage,
+});
+
+function RecipePage() {
+  const { recipe } = Route.useLoaderData();
+  const [servings, setServings] = useState(recipe.baseServings);
+  
+  const [notes, setNotes] = useState<NoteEntry[]>(() =>
+    recipe.note
+      ? [{ id: "seed", date: new Date().toISOString().slice(0, 10), text: recipe.note }]
+      : [],
+  );
+  const [draft, setDraft] = useState("");
+  const [draftDate, setDraftDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [checked, setChecked] = useState<Record<number, boolean>>({});
+  const [activeStep, setActiveStep] = useState<number | null>(null);
+  const scale = servings / recipe.baseServings;
+
+  const sortedNotes = useMemo(
+    () => [...notes].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0)),
+    [notes],
+  );
+
+  const addNote = () => {
+    if (!draft.trim()) return;
+    setNotes((n) => [
+      ...n,
+      { id: crypto.randomUUID(), date: draftDate, text: draft.trim() },
+    ]);
+    setDraft("");
+    setDraftDate(new Date().toISOString().slice(0, 10));
+  };
+
+  const removeNote = (id: string) => setNotes((n) => n.filter((x) => x.id !== id));
+  const updateNote = (id: string, text: string) =>
+    setNotes((n) => n.map((x) => (x.id === id ? { ...x, text } : x)));
+
+
+  return (
+    <AppShell>
+      <div className="mx-auto w-full max-w-[1280px] px-5 pt-4 lg:px-10 lg:pt-8">
+        <Link
+          to="/library"
+          className="inline-flex items-center gap-2 text-xs uppercase tracking-widest text-muted-foreground hover:text-ink mb-6"
+        >
+          <ArrowLeft className="size-3.5" /> Library
+        </Link>
+
+        <div className="grid grid-cols-1 lg:grid-cols-[420px_1fr] gap-8 lg:gap-16">
+          {/* Sticky sidebar */}
+          <aside className="lg:sticky lg:top-24 lg:self-start space-y-6">
+            <div className="aspect-[4/5] rounded-3xl overflow-hidden ring-1 ring-line bg-muted">
+              <img
+                src={recipe.image}
+                alt={recipe.title}
+                width={1000}
+                height={1250}
+                className="size-full object-cover"
+              />
+            </div>
+
+            <div>
+              <label className="text-[10px] uppercase tracking-[0.25em] font-semibold text-muted-foreground block mb-3">
+                Scaling
+              </label>
+              <div className="flex items-center justify-between p-1.5 bg-muted rounded-xl">
+                <button
+                  onClick={() => setServings(Math.max(1, servings - 1))}
+                  className="size-10 grid place-items-center bg-card rounded-lg ring-1 ring-line hover:ring-ink/20 transition"
+                  aria-label="Decrease"
+                >
+                  <Minus className="size-4" />
+                </button>
+                <div className="text-center">
+                  <div className="font-display text-xl font-medium leading-none">{servings}</div>
+                  <div className="text-[9px] uppercase tracking-widest text-muted-foreground mt-1">Servings</div>
+                </div>
+                <button
+                  onClick={() => setServings(servings + 1)}
+                  className="size-10 grid place-items-center bg-card rounded-lg ring-1 ring-line hover:ring-ink/20 transition"
+                  aria-label="Increase"
+                >
+                  <Plus className="size-4" />
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-3">
+                <label className="text-[10px] uppercase tracking-[0.25em] font-semibold text-muted-foreground">
+                  Cook notes
+                </label>
+                <span className="text-[10px] uppercase tracking-widest text-muted-foreground">
+                  {sortedNotes.length} {sortedNotes.length === 1 ? "entry" : "entries"}
+                </span>
+              </div>
+
+              {/* New entry composer */}
+              <div className="bg-note rounded-xl ring-1 ring-accent/10 p-3 mb-3">
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <input
+                    type="date"
+                    value={draftDate}
+                    onChange={(e) => setDraftDate(e.target.value)}
+                    className="bg-transparent text-[11px] uppercase tracking-widest text-note-foreground/70 outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={addNote}
+                    disabled={!draft.trim()}
+                    className="inline-flex items-center gap-1 text-[11px] uppercase tracking-widest text-accent disabled:opacity-40 hover:underline"
+                  >
+                    <PlusIcon className="size-3" /> Add
+                  </button>
+                </div>
+                <textarea
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  placeholder="What changed this cook? Timings, swaps, pairings…"
+                  className="w-full min-h-[90px] bg-transparent text-sm text-note-foreground leading-relaxed outline-none resize-none placeholder:text-note-foreground/40 font-display italic"
+                />
+              </div>
+
+              {/* Existing entries, newest first */}
+              <ul className="space-y-3">
+                {sortedNotes.map((n) => (
+                  <li
+                    key={n.id}
+                    className="bg-note/60 rounded-xl ring-1 ring-accent/10 p-3"
+                  >
+                    <div className="flex items-center justify-between mb-1.5">
+                      <span className="text-[11px] uppercase tracking-widest text-note-foreground/70 font-mono">
+                        {n.date}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => removeNote(n.id)}
+                        className="text-note-foreground/50 hover:text-accent transition"
+                        aria-label="Delete note"
+                      >
+                        <X className="size-3.5" />
+                      </button>
+                    </div>
+                    <textarea
+                      value={n.text}
+                      onChange={(e) => updateNote(n.id, e.target.value)}
+                      className="w-full min-h-[60px] bg-transparent text-sm text-note-foreground leading-relaxed outline-none resize-none font-display italic"
+                    />
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+
+
+            <div className="flex gap-3">
+              <button className="flex-1 h-11 rounded-xl bg-card ring-1 ring-line text-sm font-medium flex items-center justify-center gap-2 hover:ring-ink/20 transition">
+                <Heart className="size-4" /> Save
+              </button>
+              <button className="flex-1 h-11 rounded-xl bg-card ring-1 ring-line text-sm font-medium flex items-center justify-center gap-2 hover:ring-ink/20 transition">
+                <Share2 className="size-4" /> Share
+              </button>
+            </div>
+          </aside>
+
+          {/* Content */}
+          <article className="max-w-[64ch]">
+            <p className="text-[11px] uppercase tracking-[0.25em] text-accent mb-3">
+              {recipe.source} · {recipe.time} · cooked {recipe.cookedTimes}×
+            </p>
+            <h1 className="font-display text-4xl lg:text-6xl font-medium leading-[1.05] tracking-tight mb-5 text-balance">
+              {recipe.title}
+            </h1>
+            <p className="text-lg text-muted-foreground mb-12 leading-relaxed text-pretty">
+              {recipe.subtitle}
+            </p>
+
+            <div className="space-y-12">
+              <section>
+                <h3 className="font-display text-xl font-medium mb-6 flex items-baseline gap-3">
+                  Ingredients
+                  <span className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
+                    for {servings}
+                  </span>
+                </h3>
+                <ul className="space-y-3">
+                  {recipe.ingredients.map((ing: Ingredient, i: number) => {
+                    const scaled = +(ing.qty * scale).toFixed(2);
+                    const isChecked = !!checked[i];
+                    return (
+                      <li key={i} className="border-b border-line pb-2.5">
+                        <button
+                          type="button"
+                          onClick={() => setChecked((c) => ({ ...c, [i]: !c[i] }))}
+                          className="w-full flex justify-between items-baseline text-sm gap-4 text-left group"
+                          aria-pressed={isChecked}
+                        >
+                          <span className="flex items-baseline gap-3 min-w-0">
+                            <span
+                              className={`relative inline-block size-4 rounded-sm ring-1 transition shrink-0 translate-y-0.5 ${
+                                isChecked ? "bg-accent ring-accent" : "ring-line group-hover:ring-ink/40"
+                              }`}
+                            >
+                              {isChecked && (
+                                <Check className="size-3 text-accent-foreground absolute inset-0 m-auto" strokeWidth={3} />
+                              )}
+                            </span>
+                            <span className={`text-ink transition ${isChecked ? "line-through text-muted-foreground" : ""}`}>
+{ing.name}
+                            </span>
+                          </span>
+                          <span className={`font-mono text-xs whitespace-nowrap transition ${isChecked ? "line-through text-muted-foreground/60" : "text-muted-foreground"}`}>
+                            {scaled} {ing.unit}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+
+              <section>
+                <h3 className="font-display text-xl font-medium mb-6">Preparation</h3>
+                <ol className="space-y-2">
+                  {recipe.steps.map((step: string, i: number) => {
+                    const isActive = activeStep === i;
+                    return (
+                      <li key={i}>
+                        <button
+                          type="button"
+                          onClick={() => setActiveStep(isActive ? null : i)}
+                          className={`w-full text-left flex gap-4 p-4 -mx-4 rounded-xl transition ${
+                            isActive
+                              ? "bg-accent-soft ring-1 ring-accent/30"
+                              : "hover:bg-muted/60"
+                          }`}
+                          aria-pressed={isActive}
+                        >
+                          <span className={`font-display text-sm shrink-0 mt-0.5 tabular-nums transition ${isActive ? "text-accent font-semibold" : "text-accent/70"}`}>
+                            {String(i + 1).padStart(2, "0")}
+                          </span>
+                          <p className={`text-[15px] leading-relaxed text-pretty transition ${isActive ? "text-ink" : "text-ink/85"}`}>
+                            {step}
+                          </p>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </section>
+            </div>
+          </article>
+        </div>
+      </div>
+    </AppShell>
+  );
+}
