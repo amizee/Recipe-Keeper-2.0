@@ -40,7 +40,7 @@ export const Route = createFileRoute("/recipe/$id")({
 function RecipePage() {
   const { recipe } = Route.useLoaderData();
   const [servings, setServings] = useState(recipe.baseServings);
-  
+
   const [notes, setNotes] = useState<NoteEntry[]>(() =>
     recipe.note
       ? [{ id: "seed", date: new Date().toISOString().slice(0, 10), text: recipe.note }]
@@ -59,10 +59,7 @@ function RecipePage() {
 
   const addNote = () => {
     if (!draft.trim()) return;
-    setNotes((n) => [
-      ...n,
-      { id: crypto.randomUUID(), date: draftDate, text: draft.trim() },
-    ]);
+    setNotes((n) => [...n, { id: crypto.randomUUID(), date: draftDate, text: draft.trim() }]);
     setDraft("");
     setDraftDate(new Date().toISOString().slice(0, 10));
   };
@@ -70,7 +67,6 @@ function RecipePage() {
   const removeNote = (id: string) => setNotes((n) => n.filter((x) => x.id !== id));
   const updateNote = (id: string, text: string) =>
     setNotes((n) => n.map((x) => (x.id === id ? { ...x, text } : x)));
-
 
   return (
     <AppShell>
@@ -109,7 +105,9 @@ function RecipePage() {
                 </button>
                 <div className="text-center">
                   <div className="font-display text-xl font-medium leading-none">{servings}</div>
-                  <div className="text-[9px] uppercase tracking-widest text-muted-foreground mt-1">Servings</div>
+                  <div className="text-[9px] uppercase tracking-widest text-muted-foreground mt-1">
+                    Servings
+                  </div>
                 </div>
                 <button
                   onClick={() => setServings(servings + 1)}
@@ -160,10 +158,7 @@ function RecipePage() {
               {/* Existing entries, newest first */}
               <ul className="space-y-3">
                 {sortedNotes.map((n) => (
-                  <li
-                    key={n.id}
-                    className="bg-note/60 rounded-xl ring-1 ring-accent/10 p-3"
-                  >
+                  <li key={n.id} className="bg-note/60 rounded-xl ring-1 ring-accent/10 p-3">
                     <div className="flex items-center justify-between mb-1.5">
                       <span className="text-[11px] uppercase tracking-widest text-note-foreground/70 font-mono">
                         {n.date}
@@ -186,8 +181,6 @@ function RecipePage() {
                 ))}
               </ul>
             </div>
-
-
 
             <div className="flex gap-3">
               <button className="flex-1 h-11 rounded-xl bg-card ring-1 ring-line text-sm font-medium flex items-center justify-center gap-2 hover:ring-ink/20 transition">
@@ -234,18 +227,27 @@ function RecipePage() {
                           <span className="flex items-baseline gap-3 min-w-0">
                             <span
                               className={`relative inline-block size-4 rounded-sm ring-1 transition shrink-0 translate-y-0.5 ${
-                                isChecked ? "bg-accent ring-accent" : "ring-line group-hover:ring-ink/40"
+                                isChecked
+                                  ? "bg-accent ring-accent"
+                                  : "ring-line group-hover:ring-ink/40"
                               }`}
                             >
                               {isChecked && (
-                                <Check className="size-3 text-accent-foreground absolute inset-0 m-auto" strokeWidth={3} />
+                                <Check
+                                  className="size-3 text-accent-foreground absolute inset-0 m-auto"
+                                  strokeWidth={3}
+                                />
                               )}
                             </span>
-                            <span className={`text-ink transition ${isChecked ? "line-through text-muted-foreground" : ""}`}>
-{ing.name}
+                            <span
+                              className={`text-ink transition ${isChecked ? "line-through text-muted-foreground" : ""}`}
+                            >
+                              {ing.name}
                             </span>
                           </span>
-                          <span className={`font-mono text-xs whitespace-nowrap transition ${isChecked ? "line-through text-muted-foreground/60" : "text-muted-foreground"}`}>
+                          <span
+                            className={`font-mono text-xs whitespace-nowrap transition ${isChecked ? "line-through text-muted-foreground/60" : "text-muted-foreground"}`}
+                          >
                             {scaled} {ing.unit}
                           </span>
                         </button>
@@ -266,16 +268,18 @@ function RecipePage() {
                           type="button"
                           onClick={() => setActiveStep(isActive ? null : i)}
                           className={`w-full text-left flex gap-4 p-4 -mx-4 rounded-xl transition ${
-                            isActive
-                              ? "bg-accent-soft ring-1 ring-accent/30"
-                              : "hover:bg-muted/60"
+                            isActive ? "bg-accent-soft ring-1 ring-accent/30" : "hover:bg-muted/60"
                           }`}
                           aria-pressed={isActive}
                         >
-                          <span className={`font-display text-sm shrink-0 mt-0.5 tabular-nums transition ${isActive ? "text-accent font-semibold" : "text-accent/70"}`}>
+                          <span
+                            className={`font-display text-sm shrink-0 mt-0.5 tabular-nums transition ${isActive ? "text-accent font-semibold" : "text-accent/70"}`}
+                          >
                             {String(i + 1).padStart(2, "0")}
                           </span>
-                          <p className={`text-[15px] leading-relaxed text-pretty transition ${isActive ? "text-ink" : "text-ink/85"}`}>
+                          <p
+                            className={`text-[15px] leading-relaxed text-pretty transition ${isActive ? "text-ink" : "text-ink/85"}`}
+                          >
                             {step}
                           </p>
                         </button>

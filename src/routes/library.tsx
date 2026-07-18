@@ -35,7 +35,9 @@ function LibraryPage() {
     <AppShell>
       <div className="mx-auto w-full max-w-[1280px] px-5 pt-6 lg:px-10 lg:pt-12">
         <header className="mb-8 lg:mb-12">
-          <p className="text-[11px] uppercase tracking-[0.25em] text-muted-foreground mb-2">Your collection</p>
+          <p className="text-[11px] uppercase tracking-[0.25em] text-muted-foreground mb-2">
+            Your collection
+          </p>
           <h1 className="font-display text-4xl lg:text-6xl font-medium tracking-tight">Library</h1>
         </header>
 
@@ -77,12 +79,7 @@ function LibraryPage() {
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 lg:gap-8">
           {filtered.map((r) => (
-            <Link
-              key={r.id}
-              to="/recipe/$id"
-              params={{ id: r.id }}
-              className="group block"
-            >
+            <Link key={r.id} to="/recipe/$id" params={{ id: r.id }} className="group block">
               <div className="aspect-[4/3] rounded-2xl overflow-hidden bg-muted ring-1 ring-line mb-4">
                 <img
                   src={r.image}

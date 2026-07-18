@@ -2,13 +2,18 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { Home, BookOpen, Plus, ScanLine, Camera } from "lucide-react";
 import type { ReactNode } from "react";
 
-type NavItem = { to: "/" | "/library" | "/import" | "/journal" | "/scan"; label: string; icon: typeof Home; primary?: boolean };
+type NavItem = {
+  to: "/" | "/library" | "/import" | "/journal";
+  label: string;
+  icon: typeof Home;
+  primary?: boolean;
+};
+
 const navItems: NavItem[] = [
   { to: "/", label: "Home", icon: Home },
   { to: "/library", label: "Library", icon: BookOpen },
   { to: "/import", label: "Add", icon: Plus, primary: true },
   { to: "/journal", label: "Journal", icon: Camera },
-  { to: "/scan", label: "Scan", icon: ScanLine },
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -18,17 +23,18 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="min-h-screen bg-background text-foreground">
       {/* Desktop top bar */}
       <header className="hidden lg:flex sticky top-0 z-40 bg-background/80 backdrop-blur-md border-b border-line">
-        <div className="mx-auto w-full max-w-[1280px] px-10 h-16 flex items-center justify-between">
+        <div className="mx-auto w-full max-w-7xl px-10 h-16 flex items-center justify-between">
           <Link to="/" className="flex items-center gap-2">
-            <span className="font-display text-2xl font-medium tracking-tight">Heirloom</span>
-            <span className="text-[10px] uppercase tracking-[0.25em] text-muted-foreground mt-1">Kitchen</span>
+            <span className="font-display text-2xl font-medium tracking-tight">Recipe Cooker</span>
+            <span className="text-[12px] uppercase tracking-[0.25em] text-muted-foreground mt-1">
+              2.0
+            </span>
           </Link>
           <nav className="flex items-center gap-1">
             {[
               { to: "/", label: "Home" },
               { to: "/library", label: "Library" },
               { to: "/journal", label: "Journal" },
-              { to: "/scan", label: "Scan" },
             ].map((item) => {
               const active = pathname === item.to;
               return (
@@ -36,7 +42,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                   key={item.to}
                   to={item.to}
                   className={`px-4 h-9 rounded-full text-sm font-medium flex items-center transition-colors ${
-                    active ? "bg-ink text-bone" : "text-muted-foreground hover:text-ink hover:bg-muted"
+                    active
+                      ? "bg-ink text-bone"
+                      : "text-muted-foreground hover:text-ink hover:bg-muted"
                   }`}
                 >
                   {item.label}

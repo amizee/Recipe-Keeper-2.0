@@ -17,7 +17,7 @@ export const Route = createFileRoute("/journal")({
 // Favourites = captures whose recipe exists, ranked by how often cooked
 const favourites = cookLog
   .filter((c) => getRecipe(c.recipeId))
-  .sort((a, b) => (getRecipe(b.recipeId)!.cookedTimes - getRecipe(a.recipeId)!.cookedTimes))
+  .sort((a, b) => getRecipe(b.recipeId)!.cookedTimes - getRecipe(a.recipeId)!.cookedTimes)
   .slice(0, 5);
 
 function JournalPage() {
@@ -31,7 +31,9 @@ function JournalPage() {
     <AppShell>
       <div className="mx-auto w-full max-w-[1280px] px-5 pt-6 lg:px-10 lg:pt-12">
         <header className="mb-10 lg:mb-16">
-          <p className="text-[11px] uppercase tracking-[0.25em] text-muted-foreground mb-2">Cook journal</p>
+          <p className="text-[11px] uppercase tracking-[0.25em] text-muted-foreground mb-2">
+            Cook journal
+          </p>
           <h1 className="font-display text-4xl lg:text-6xl font-medium leading-[1.05] tracking-tight text-balance">
             Every plate, <span className="italic text-accent">remembered.</span>
           </h1>
@@ -68,11 +70,7 @@ function JournalPage() {
                       params={{ id: r.id }}
                       className="relative block size-full shrink-0 basis-full"
                     >
-                      <img
-                        src={f.image}
-                        alt={f.caption}
-                        className="size-full object-cover"
-                      />
+                      <img src={f.image} alt={f.caption} className="size-full object-cover" />
                       <div className="absolute inset-0 bg-gradient-to-t from-ink/80 via-ink/10 to-transparent pointer-events-none" />
                       <div className="absolute bottom-0 left-0 right-0 p-6 lg:p-10 text-bone">
                         <p className="text-[10px] uppercase tracking-[0.25em] text-bone/70 mb-2">
@@ -91,14 +89,20 @@ function JournalPage() {
               </div>
 
               <button
-                onClick={(e) => { e.preventDefault(); go(-1); }}
+                onClick={(e) => {
+                  e.preventDefault();
+                  go(-1);
+                }}
                 aria-label="Previous"
                 className="absolute left-3 lg:left-5 top-1/2 -translate-y-1/2 size-10 lg:size-12 grid place-items-center rounded-full bg-bone/90 text-ink hover:bg-bone transition shadow-sm z-10"
               >
                 <ChevronLeft className="size-5" />
               </button>
               <button
-                onClick={(e) => { e.preventDefault(); go(1); }}
+                onClick={(e) => {
+                  e.preventDefault();
+                  go(1);
+                }}
                 aria-label="Next"
                 className="absolute right-3 lg:right-5 top-1/2 -translate-y-1/2 size-10 lg:size-12 grid place-items-center rounded-full bg-bone/90 text-ink hover:bg-bone transition shadow-sm z-10"
               >
@@ -135,7 +139,9 @@ function JournalPage() {
 
               const inner = (
                 <>
-                  <div className={`${ratio} rounded-2xl overflow-hidden bg-muted ring-1 ring-line relative`}>
+                  <div
+                    className={`${ratio} rounded-2xl overflow-hidden bg-muted ring-1 ring-line relative`}
+                  >
                     <img
                       src={c.image}
                       alt={c.caption}
@@ -143,7 +149,9 @@ function JournalPage() {
                       className="size-full object-cover transition-transform duration-700 group-hover:scale-[1.05]"
                     />
                     <div className="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-ink/80 to-transparent text-bone opacity-0 group-hover:opacity-100 transition-opacity">
-                      <div className="text-[10px] uppercase tracking-wider text-bone/70">{c.date}</div>
+                      <div className="text-[10px] uppercase tracking-wider text-bone/70">
+                        {c.date}
+                      </div>
                       <div className="font-display text-sm leading-tight mt-0.5 line-clamp-2">
                         {recipe?.title ?? c.caption}
                       </div>
@@ -163,7 +171,11 @@ function JournalPage() {
               return (
                 <figure key={c.id} className="break-inside-avoid mb-3 lg:mb-4 group">
                   {recipe ? (
-                    <Link to="/recipe/$id" params={{ id: recipe.id }} className="block cursor-pointer">
+                    <Link
+                      to="/recipe/$id"
+                      params={{ id: recipe.id }}
+                      className="block cursor-pointer"
+                    >
                       {inner}
                     </Link>
                   ) : (
@@ -183,7 +195,9 @@ function StatTile({ big, label }: { big: number; label: string }) {
   return (
     <div className="bg-card rounded-2xl ring-1 ring-line p-5">
       <div className="font-display text-4xl lg:text-5xl font-medium leading-none">{big}</div>
-      <div className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground mt-3">{label}</div>
+      <div className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground mt-3">
+        {label}
+      </div>
     </div>
   );
 }

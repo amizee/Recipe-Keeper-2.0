@@ -58,8 +58,7 @@ export const recipes: Recipe[] = [
   {
     id: "short-ribs",
     title: "Slow-Braised Short Ribs",
-    subtitle:
-      "Falling-off-the-bone beef over silky polenta with a glossy red-wine reduction.",
+    subtitle: "Falling-off-the-bone beef over silky polenta with a glossy red-wine reduction.",
     source: "NYT Cooking",
     image: ribs,
     time: "4h 30m",
@@ -86,8 +85,7 @@ export const recipes: Recipe[] = [
   {
     id: "miso-salmon",
     title: "Miso Maple Glazed Salmon",
-    subtitle:
-      "A quick weeknight hero with a sticky-sweet umami glaze and a flash of green onion.",
+    subtitle: "A quick weeknight hero with a sticky-sweet umami glaze and a flash of green onion.",
     source: "Bon Appétit",
     image: salmon,
     time: "25 min",
@@ -114,8 +112,7 @@ export const recipes: Recipe[] = [
   {
     id: "heirloom-galette",
     title: "Heirloom Tomato Galette",
-    subtitle:
-      "Buttery, flaky pastry framing vine-ripened tomatoes and fresh thyme.",
+    subtitle: "Buttery, flaky pastry framing vine-ripened tomatoes and fresh thyme.",
     source: "Auntie's Cookbook",
     image: galette,
     time: "1h 15m",
@@ -175,16 +172,70 @@ export type CookLog = {
 };
 
 export const cookLog: CookLog[] = [
-  { id: "1", recipeId: "miso-salmon", image: salmon, date: "Today", caption: "Glaze finally caramelised, didn't burn." },
-  { id: "2", recipeId: "saffron-risotto", image: risotto, date: "Yesterday", caption: "Used homemade stock. Worth it." },
-  { id: "3", recipeId: "short-ribs", image: ribs, date: "Sun", caption: "Braised four hours. Perfect Sunday." },
-  { id: "4", recipeId: "root-salad", image: salad, date: "Fri", caption: "Roots from the farmers market." },
-  { id: "5", recipeId: "heirloom-galette", image: galette, date: "Thu", caption: "Crust shattered. Pastry win." },
+  {
+    id: "1",
+    recipeId: "miso-salmon",
+    image: salmon,
+    date: "Today",
+    caption: "Glaze finally caramelised, didn't burn.",
+  },
+  {
+    id: "2",
+    recipeId: "saffron-risotto",
+    image: risotto,
+    date: "Yesterday",
+    caption: "Used homemade stock. Worth it.",
+  },
+  {
+    id: "3",
+    recipeId: "short-ribs",
+    image: ribs,
+    date: "Sun",
+    caption: "Braised four hours. Perfect Sunday.",
+  },
+  {
+    id: "4",
+    recipeId: "root-salad",
+    image: salad,
+    date: "Fri",
+    caption: "Roots from the farmers market.",
+  },
+  {
+    id: "5",
+    recipeId: "heirloom-galette",
+    image: galette,
+    date: "Thu",
+    caption: "Crust shattered. Pastry win.",
+  },
   { id: "6", recipeId: "pasta", image: pasta, date: "Wed", caption: "First handmade pappardelle." },
-  { id: "7", recipeId: "sourdough", image: sourdough, date: "Tue", caption: "Open crumb, finally." },
-  { id: "8", recipeId: "scallops", image: scallops, date: "Mon", caption: "Cast iron, dry pat, hot pan." },
-  { id: "9", recipeId: "focaccia", image: focaccia, date: "Sun", caption: "Rosemary & flaky salt." },
-  { id: "10", recipeId: "garden", image: gardenSalad, date: "Sat", caption: "Garden herbs and edible flowers." },
+  {
+    id: "7",
+    recipeId: "sourdough",
+    image: sourdough,
+    date: "Tue",
+    caption: "Open crumb, finally.",
+  },
+  {
+    id: "8",
+    recipeId: "scallops",
+    image: scallops,
+    date: "Mon",
+    caption: "Cast iron, dry pat, hot pan.",
+  },
+  {
+    id: "9",
+    recipeId: "focaccia",
+    image: focaccia,
+    date: "Sun",
+    caption: "Rosemary & flaky salt.",
+  },
+  {
+    id: "10",
+    recipeId: "garden",
+    image: gardenSalad,
+    date: "Sat",
+    caption: "Garden herbs and edible flowers.",
+  },
 ];
 
 export const stats = {

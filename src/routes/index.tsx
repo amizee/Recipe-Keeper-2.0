@@ -7,9 +7,16 @@ export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
       { title: "Heirloom — Your personal recipe kitchen" },
-      { name: "description", content: "Import, scale, and cook recipes with a personal cooking journal. A quietly modern kitchen companion." },
+      {
+        name: "description",
+        content:
+          "Import, scale, and cook recipes with a personal cooking journal. A quietly modern kitchen companion.",
+      },
       { property: "og:title", content: "Heirloom — Your personal recipe kitchen" },
-      { property: "og:description", content: "Import, scale, and cook recipes with a personal cooking journal." },
+      {
+        property: "og:description",
+        content: "Import, scale, and cook recipes with a personal cooking journal.",
+      },
     ],
   }),
   component: Home,
@@ -104,12 +111,7 @@ function Home() {
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5 lg:gap-8">
             {saved.map((r) => (
-              <Link
-                key={r.id}
-                to="/recipe/$id"
-                params={{ id: r.id }}
-                className="group block"
-              >
+              <Link key={r.id} to="/recipe/$id" params={{ id: r.id }} className="group block">
                 <div className="aspect-[4/5] rounded-2xl overflow-hidden bg-muted ring-1 ring-line mb-4">
                   <img
                     src={r.image}
@@ -211,9 +213,7 @@ function SectionHeader({
   return (
     <div className="flex items-end justify-between gap-6 mb-8 lg:mb-10 pb-5 border-b border-line">
       <div className="flex items-baseline gap-4 lg:gap-6 min-w-0">
-        <span className="font-mono text-[11px] tracking-widest text-accent shrink-0">
-          {index}
-        </span>
+        <span className="font-mono text-[11px] tracking-widest text-accent shrink-0">{index}</span>
         <div className="min-w-0">
           <h2 className="font-display text-3xl lg:text-5xl font-medium tracking-tight leading-none text-balance">
             {title}
@@ -252,26 +252,32 @@ function ActionCard({
     <Link
       to={to}
       className={`group relative flex flex-col justify-between gap-8 p-6 lg:p-7 rounded-2xl ring-1 transition min-h-[200px] ${
-        accent
-          ? "bg-ink text-bone ring-ink hover:bg-ink/90"
-          : "bg-card ring-line hover:ring-ink/25"
+        accent ? "bg-ink text-bone ring-ink hover:bg-ink/90" : "bg-card ring-line hover:ring-ink/25"
       }`}
     >
-      <div className={`size-10 rounded-xl grid place-items-center ${
-        accent ? "bg-bone/10 text-bone" : "bg-accent-soft text-accent"
-      }`}>
+      <div
+        className={`size-10 rounded-xl grid place-items-center ${
+          accent ? "bg-bone/10 text-bone" : "bg-accent-soft text-accent"
+        }`}
+      >
         {icon}
       </div>
       <div>
-        <h3 className={`font-display text-xl lg:text-2xl font-medium leading-tight mb-2 ${accent ? "text-bone" : ""}`}>
+        <h3
+          className={`font-display text-xl lg:text-2xl font-medium leading-tight mb-2 ${accent ? "text-bone" : ""}`}
+        >
           {label}
         </h3>
-        <p className={`text-sm leading-relaxed text-pretty mb-5 ${accent ? "text-bone/70" : "text-muted-foreground"}`}>
+        <p
+          className={`text-sm leading-relaxed text-pretty mb-5 ${accent ? "text-bone/70" : "text-muted-foreground"}`}
+        >
           {desc}
         </p>
-        <span className={`inline-flex items-center gap-1.5 text-[11px] uppercase tracking-widest font-medium ${
-          accent ? "text-bone" : "text-accent"
-        }`}>
+        <span
+          className={`inline-flex items-center gap-1.5 text-[11px] uppercase tracking-widest font-medium ${
+            accent ? "text-bone" : "text-accent"
+          }`}
+        >
           {cta} <ArrowRight className="size-3.5 transition group-hover:translate-x-0.5" />
         </span>
       </div>
