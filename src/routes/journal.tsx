@@ -29,7 +29,7 @@ function JournalPage() {
 
   return (
     <AppShell>
-      <div className="mx-auto w-full max-w-[1280px] px-5 pt-6 lg:px-10 lg:pt-12">
+      <div className="mx-auto w-full max-w-7xl px-5 pt-6 lg:px-10 lg:pt-12">
         <header className="mb-10 lg:mb-16">
           <p className="text-[11px] uppercase tracking-[0.25em] text-muted-foreground mb-2">
             Cook journal
