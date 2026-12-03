@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
+import { KitchenScene } from "@/components/kitchen-scene";
 import { recipes, cookLog, stats } from "@/lib/recipes";
 import { Flame, Search, Link as LinkIcon, ScanLine, ArrowUpRight, ArrowRight } from "lucide-react";
 
@@ -23,7 +24,6 @@ export const Route = createFileRoute("/")({
 });
 
 function Home() {
-  const featured = recipes[0];
   const saved = recipes.slice(1, 4);
   const recent = cookLog.slice(0, 4);
 
@@ -31,16 +31,14 @@ function Home() {
     <AppShell>
       <div className="mx-auto w-full max-w-[1280px] px-5 pt-6 lg:px-10 lg:pt-10">
         {/* ────────────────  HERO  ──────────────── */}
-        <section className="relative rounded-3xl overflow-hidden ring-1 ring-line mb-16 lg:mb-24 aspect-[3/4] md:aspect-[16/10] lg:aspect-[21/10]">
-          <img
-            src={featured.image}
-            alt={featured.title}
-            className="absolute inset-0 size-full object-cover"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-ink/85 via-ink/30 to-ink/40" />
+        <section className="relative rounded-3xl overflow-hidden ring-1 ring-line mb-16 lg:mb-24 aspect-[3/4] md:aspect-[16/10] lg:aspect-[21/10] bg-ink">
+          {/* Warm glow behind the scene; also the fallback if WebGL is unavailable */}
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_70%_45%,oklch(0.42_0.11_45/0.55),transparent_60%)] md:bg-[radial-gradient(ellipse_at_72%_55%,oklch(0.42_0.11_45/0.55),transparent_55%)]" />
+          <KitchenScene className="absolute inset-0" />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-ink via-ink/20 to-transparent md:bg-gradient-to-r md:from-ink/90 md:via-ink/35 md:to-transparent" />
 
           {/* Top row: greeting + streak */}
-          <div className="absolute top-5 left-5 right-5 lg:top-8 lg:left-10 lg:right-10 flex items-start justify-between gap-4 text-bone">
+          <div className="pointer-events-none select-none absolute top-5 left-5 right-5 lg:top-8 lg:left-10 lg:right-10 flex items-start justify-between gap-4 text-bone">
             <p className="text-[10px] uppercase tracking-[0.3em] text-bone/80">
               Good evening · Sunday
             </p>
@@ -52,21 +50,28 @@ function Home() {
             </div>
           </div>
 
-          {/* Bottom: pick */}
-          <div className="absolute bottom-0 left-0 right-0 p-6 lg:p-10 text-bone">
+          {/* Bottom: welcome. Text lets the mouse through to the scene; only the buttons are clickable. */}
+          <div className="pointer-events-none select-none absolute bottom-0 left-0 right-0 p-6 lg:p-10 text-bone md:max-w-[60%]">
             <p className="text-[10px] uppercase tracking-[0.3em] text-bone/75 mb-3">
-              Tonight's pick · {featured.category} · {featured.time}
+              Your kitchen · {stats.cookedThisMonth} cooks this month
             </p>
-            <h1 className="font-display text-4xl md:text-5xl lg:text-7xl font-medium leading-[0.95] tracking-tight text-balance max-w-2xl mb-6">
-              {featured.title}
+            <h1 className="font-display text-4xl md:text-5xl lg:text-7xl font-medium leading-[0.95] tracking-tight text-balance mb-6">
+              What's cooking tonight?
             </h1>
-            <Link
-              to="/recipe/$id"
-              params={{ id: featured.id }}
-              className="inline-flex items-center gap-2 h-11 px-5 bg-bone text-ink rounded-full text-sm font-medium hover:bg-bone/90 transition"
-            >
-              Start cooking <ArrowUpRight className="size-4" />
-            </Link>
+            <div className="pointer-events-auto inline-flex flex-wrap items-center gap-3">
+              <Link
+                to="/library"
+                className="inline-flex items-center gap-2 h-11 px-5 bg-bone text-ink rounded-full text-sm font-medium hover:bg-bone/90 transition"
+              >
+                Find a recipe <ArrowUpRight className="size-4" />
+              </Link>
+              <Link
+                to="/import"
+                className="inline-flex items-center gap-2 h-11 px-5 rounded-full text-sm font-medium text-bone ring-1 ring-bone/30 hover:bg-bone/10 transition"
+              >
+                Import a recipe
+              </Link>
+            </div>
           </div>
         </section>
 
