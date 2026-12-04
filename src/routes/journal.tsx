@@ -125,70 +125,133 @@ function JournalPage() {
           </section>
         )}
 
-        {/* Photo gallery — masonry-ish */}
+        {/* Photo gallery — Pinterest-style masonry */}
         <section>
           <div className="flex items-baseline justify-between mb-6">
             <h2 className="font-display text-2xl font-medium">Captures</h2>
             <span className="text-xs text-muted-foreground">Tap to revisit the recipe</span>
           </div>
-          <div className="columns-2 md:columns-3 lg:columns-4 gap-3 lg:gap-4 [column-fill:_balance]">
-            {cookLog.map((c, i) => {
-              const recipe = recipes.find((r) => r.id === c.recipeId);
-              const ratios = ["aspect-square", "aspect-[4/5]", "aspect-[3/4]"];
-              const ratio = ratios[i % ratios.length];
-
-              const inner = (
-                <>
-                  <div
-                    className={`${ratio} rounded-2xl overflow-hidden bg-muted ring-1 ring-line relative`}
-                  >
-                    <img
-                      src={c.image}
-                      alt={c.caption}
-                      loading="lazy"
-                      className="size-full object-cover transition-transform duration-700 group-hover:scale-[1.05]"
-                    />
-                    <div className="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-ink/80 to-transparent text-bone opacity-0 group-hover:opacity-100 transition-opacity">
-                      <div className="text-[10px] uppercase tracking-wider text-bone/70">
-                        {c.date}
-                      </div>
-                      <div className="font-display text-sm leading-tight mt-0.5 line-clamp-2">
-                        {recipe?.title ?? c.caption}
-                      </div>
-                    </div>
-                  </div>
-                  <figcaption className="px-1 pt-2 flex justify-between items-baseline">
-                    <span className="text-[11px] font-display italic text-muted-foreground line-clamp-1">
-                      "{c.caption}"
-                    </span>
-                    <span className="text-[10px] uppercase tracking-widest text-muted-foreground shrink-0 ml-2">
-                      {c.date}
-                    </span>
-                  </figcaption>
-                </>
-              );
-
-              return (
-                <figure key={c.id} className="break-inside-avoid mb-3 lg:mb-4 group">
-                  {recipe ? (
-                    <Link
-                      to="/recipe/$id"
-                      params={{ id: recipe.id }}
-                      className="block cursor-pointer"
-                    >
-                      {inner}
-                    </Link>
-                  ) : (
-                    <div className="cursor-default">{inner}</div>
-                  )}
-                </figure>
-              );
-            })}
+          {/* One layout per breakpoint, so the column count works with server rendering
+              (no flash on load). Hidden layouts don't load their lazy images. */}
+          <div className="md:hidden">
+            <Masonry columns={2} />
+          </div>
+          <div className="hidden md:block lg:hidden">
+            <Masonry columns={3} />
+          </div>
+          <div className="hidden lg:block">
+            <Masonry columns={4} />
           </div>
         </section>
       </div>
     </AppShell>
   );
+}
+
+type Capture = (typeof cookLog)[number];
+
+/**
+ * Masonry: equal-width columns, each tile keeps its own height, and every
+ * capture goes into the currently shortest column — so reading order runs
+ * left to right like Pinterest, and column bottoms stay roughly even.
+ */
+function Masonry({ columns }: { columns: number }) {
+  const cols: Capture[][] = Array.from({ length: columns }, () => []);
+  const heights = new Array<number>(columns).fill(0);
+  for (const c of cookLog) {
+    const [w, h] = tileRatio(c.id);
+    const shortest = heights.indexOf(Math.min(...heights));
+    cols[shortest].push(c);
+    heights[shortest] += h / w + CAPTION_HEIGHT;
+  }
+
+  return (
+    <div className="flex items-start gap-3 lg:gap-4">
+      {cols.map((col, i) => (
+        <div key={i} className="flex min-w-0 flex-1 flex-col gap-4 lg:gap-5">
+          {col.map((c) => (
+            <CaptureTile key={c.id} capture={c} />
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function CaptureTile({ capture: c }: { capture: Capture }) {
+  const recipe = recipes.find((r) => r.id === c.recipeId);
+  const [w, h] = tileRatio(c.id);
+
+  const inner = (
+    <>
+      <div
+        className="rounded-2xl overflow-hidden bg-muted ring-1 ring-line relative"
+        style={{ aspectRatio: `${w} / ${h}` }}
+      >
+        <img
+          src={c.image}
+          alt={c.caption}
+          loading="lazy"
+          className="size-full object-cover transition-transform duration-700 group-hover:scale-[1.05]"
+        />
+        <div className="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-ink/80 to-transparent text-bone opacity-0 group-hover:opacity-100 transition-opacity">
+          <div className="text-[10px] uppercase tracking-wider text-bone/70">{c.date}</div>
+          <div className="font-display text-sm leading-tight mt-0.5 line-clamp-2">
+            {recipe?.title ?? c.caption}
+          </div>
+        </div>
+      </div>
+      <figcaption className="px-1 pt-2 flex justify-between items-baseline gap-2">
+        <span className="min-w-0 truncate text-[11px] font-display italic text-muted-foreground">
+          "{c.caption}"
+        </span>
+        <span className="text-[10px] uppercase tracking-widest text-muted-foreground shrink-0">
+          {c.date}
+        </span>
+      </figcaption>
+    </>
+  );
+
+  return (
+    <figure className="group min-w-0">
+      {recipe ? (
+        <Link to="/recipe/$id" params={{ id: recipe.id }} className="block cursor-pointer">
+          {inner}
+        </Link>
+      ) : (
+        <div className="cursor-default">{inner}</div>
+      )}
+    </figure>
+  );
+}
+
+/** Approximate caption height, as a fraction of column width, for column balancing. */
+const CAPTION_HEIGHT = 0.15;
+
+/** Tile shapes as [width, height]: mostly portrait, like a Pinterest feed. */
+const TILE_RATIOS: [number, number][] = [
+  [1, 1],
+  [4, 5],
+  [3, 4],
+  [2, 3],
+  [3, 5],
+  [4, 3],
+];
+
+/**
+ * Shape for a capture. Looks random but is derived from the capture id, so
+ * it's stable across visits and server/browser renders (Math.random would
+ * cause a hydration mismatch).
+ */
+function tileRatio(id: string) {
+  // FNV-1a hash plus a final mix, so neighbouring ids ("1", "2", …) don't
+  // get neighbouring shapes.
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
+  h ^= h >>> 15;
+  h = Math.imul(h, 0x2c1b3c6d);
+  h ^= h >>> 12;
+  return TILE_RATIOS[(h >>> 0) % TILE_RATIOS.length];
 }
 
 function StatTile({ big, label }: { big: number; label: string }) {
