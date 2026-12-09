@@ -89,7 +89,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               }`}
               aria-label={item.label}
             >
-              <Icon className="size-[18px]" />
+              <Icon className="size-4.5" />
             </Link>
           );
         })}

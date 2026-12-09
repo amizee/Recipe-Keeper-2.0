@@ -70,7 +70,7 @@ function RecipePage() {
 
   return (
     <AppShell>
-      <div className="mx-auto w-full max-w-[1280px] px-5 pt-4 lg:px-10 lg:pt-8">
+      <div className="mx-auto w-full max-w-7xl px-5 pt-4 lg:px-10 lg:pt-8">
         <Link
           to="/library"
           className="inline-flex items-center gap-2 text-xs uppercase tracking-widest text-muted-foreground hover:text-ink mb-6"
@@ -81,7 +81,7 @@ function RecipePage() {
         <div className="grid grid-cols-1 lg:grid-cols-[420px_1fr] gap-8 lg:gap-16">
           {/* Sticky sidebar */}
           <aside className="lg:sticky lg:top-24 lg:self-start space-y-6">
-            <div className="aspect-[4/5] rounded-3xl overflow-hidden ring-1 ring-line bg-muted">
+            <div className="aspect-4/5 rounded-3xl overflow-hidden ring-1 ring-line bg-muted">
               <img
                 src={recipe.image}
                 alt={recipe.title}
@@ -151,7 +151,7 @@ function RecipePage() {
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
                   placeholder="What changed this cook? Timings, swaps, pairings…"
-                  className="w-full min-h-[90px] bg-transparent text-sm text-note-foreground leading-relaxed outline-none resize-none placeholder:text-note-foreground/40 font-display italic"
+                  className="w-full min-h-22.5 bg-transparent text-sm text-note-foreground leading-relaxed outline-none resize-none placeholder:text-note-foreground/40 font-display italic"
                 />
               </div>
 
@@ -175,7 +175,7 @@ function RecipePage() {
                     <textarea
                       value={n.text}
                       onChange={(e) => updateNote(n.id, e.target.value)}
-                      className="w-full min-h-[60px] bg-transparent text-sm text-note-foreground leading-relaxed outline-none resize-none font-display italic"
+                      className="w-full min-h-15 bg-transparent text-sm text-note-foreground leading-relaxed outline-none resize-none font-display italic"
                     />
                   </li>
                 ))}

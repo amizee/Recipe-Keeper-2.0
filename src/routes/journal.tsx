@@ -55,7 +55,7 @@ function JournalPage() {
               </span>
             </div>
 
-            <div className="relative rounded-3xl overflow-hidden ring-1 ring-line bg-muted aspect-[4/5] md:aspect-[16/9]">
+            <div className="relative rounded-3xl overflow-hidden ring-1 ring-line bg-muted aspect-4/5 md:aspect-video">
               <div
                 className="flex h-full transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
                 style={{ transform: `translateX(-${slide * 100}%)` }}
@@ -71,7 +71,7 @@ function JournalPage() {
                       className="relative block size-full shrink-0 basis-full"
                     >
                       <img src={f.image} alt={f.caption} className="size-full object-cover" />
-                      <div className="absolute inset-0 bg-gradient-to-t from-ink/80 via-ink/10 to-transparent pointer-events-none" />
+                      <div className="absolute inset-0 bg-linear-to-t from-ink/80 via-ink/10 to-transparent pointer-events-none" />
                       <div className="absolute bottom-0 left-0 right-0 p-6 lg:p-10 text-bone">
                         <p className="text-[10px] uppercase tracking-[0.25em] text-bone/70 mb-2">
                           {f.date} · cooked {r.cookedTimes}×
@@ -194,7 +194,7 @@ function CaptureTile({ capture: c }: { capture: Capture }) {
           loading="lazy"
           className="size-full object-cover transition-transform duration-700 group-hover:scale-[1.05]"
         />
-        <div className="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-ink/80 to-transparent text-bone opacity-0 group-hover:opacity-100 transition-opacity">
+        <div className="absolute inset-x-0 bottom-0 p-3 bg-linear-to-t from-ink/80 to-transparent text-bone opacity-0 group-hover:opacity-100 transition-opacity">
           <div className="text-[10px] uppercase tracking-wider text-bone/70">{c.date}</div>
           <div className="font-display text-sm leading-tight mt-0.5 line-clamp-2">
             {recipe?.title ?? c.caption}

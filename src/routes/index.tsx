@@ -29,13 +29,13 @@ function Home() {
 
   return (
     <AppShell>
-      <div className="mx-auto w-full max-w-[1280px] px-5 pt-6 lg:px-10 lg:pt-10">
+      <div className="mx-auto w-full max-w-7xl px-5 pt-6 lg:px-10 lg:pt-10">
         {/* ────────────────  HERO  ──────────────── */}
-        <section className="relative rounded-3xl overflow-hidden ring-1 ring-line mb-16 lg:mb-24 aspect-[3/4] md:aspect-[16/10] lg:aspect-[21/10] bg-ink">
+        <section className="relative rounded-3xl overflow-hidden ring-1 ring-line mb-16 lg:mb-24 aspect-3/4 md:aspect-16/10 lg:aspect-21/10 bg-ink">
           {/* Warm glow behind the scene; also the fallback if WebGL is unavailable */}
           <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_70%_45%,oklch(0.42_0.11_45/0.55),transparent_60%)] md:bg-[radial-gradient(ellipse_at_72%_55%,oklch(0.42_0.11_45/0.55),transparent_55%)]" />
           <KitchenScene className="absolute inset-0" />
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-ink via-ink/20 to-transparent md:bg-gradient-to-r md:from-ink/90 md:via-ink/35 md:to-transparent" />
+          <div className="pointer-events-none absolute inset-0 bg-linear-to-t from-ink via-ink/20 to-transparent md:bg-linear-to-r md:from-ink/90 md:via-ink/35 md:to-transparent" />
 
           {/* Top row: greeting + streak */}
           <div className="pointer-events-none select-none absolute top-5 left-5 right-5 lg:top-8 lg:left-10 lg:right-10 flex items-start justify-between gap-4 text-bone">
@@ -117,7 +117,7 @@ function Home() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5 lg:gap-8">
             {saved.map((r) => (
               <Link key={r.id} to="/recipe/$id" params={{ id: r.id }} className="group block">
-                <div className="aspect-[4/5] rounded-2xl overflow-hidden bg-muted ring-1 ring-line mb-4">
+                <div className="aspect-4/5 rounded-2xl overflow-hidden bg-muted ring-1 ring-line mb-4">
                   <img
                     src={r.image}
                     alt={r.title}
@@ -147,7 +147,7 @@ function Home() {
 
           <div className="grid grid-cols-1 lg:grid-cols-[1fr_1.2fr] gap-6 lg:gap-10">
             {/* Stats panel */}
-            <div className="bg-card ring-1 ring-line rounded-3xl p-6 lg:p-10 flex flex-col justify-between min-h-[300px]">
+            <div className="bg-card ring-1 ring-line rounded-3xl p-6 lg:p-10 flex flex-col justify-between min-h-75">
               <div>
                 <p className="text-[10px] uppercase tracking-[0.25em] text-muted-foreground mb-4">
                   Lifetime
@@ -193,7 +193,7 @@ function Home() {
                     loading="lazy"
                     className="size-full object-cover transition-transform duration-500 group-hover:scale-[1.05]"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-ink/70 to-transparent opacity-0 group-hover:opacity-100 transition" />
+                  <div className="absolute inset-0 bg-linear-to-t from-ink/70 to-transparent opacity-0 group-hover:opacity-100 transition" />
                 </Link>
               ))}
             </div>
@@ -256,7 +256,7 @@ function ActionCard({
   return (
     <Link
       to={to}
-      className={`group relative flex flex-col justify-between gap-8 p-6 lg:p-7 rounded-2xl ring-1 transition min-h-[200px] ${
+      className={`group relative flex flex-col justify-between gap-8 p-6 lg:p-7 rounded-2xl ring-1 transition min-h-50 ${
         accent ? "bg-ink text-bone ring-ink hover:bg-ink/90" : "bg-card ring-line hover:ring-ink/25"
       }`}
     >
