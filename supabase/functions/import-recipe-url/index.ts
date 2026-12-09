@@ -146,11 +146,13 @@ function parseFromJsonLd(html: string) {
   ).map((match) => match[1]);
 
   const candidates: Record<string, unknown>[] = [];
+  // Nodes that other nodes point at with { "@id": ... } (e.g. the recipe's author).
+  const nodesById: NodeIndex = new Map();
 
   for (const block of blocks) {
     try {
       const data = JSON.parse(block.trim());
-      collectJsonLdRecipes(data, candidates);
+      collectJsonLdRecipes(data, candidates, nodesById);
     } catch {
       // Ignore malformed JSON-LD blocks and continue.
     }
@@ -166,27 +168,38 @@ function parseFromJsonLd(html: string) {
   return {
     title: toSingleString(recipe.name),
     subtitle: toSingleString(recipe.description),
-    source: extractSourceName(recipe),
+    source: extractSourceName(
+      recipe,
+      nodesById,
+      extractMetaContent(html, "property", "og:site_name"),
+    ),
     imageUrl: extractImage(recipe.image),
-    time: normalizeIsoDuration(
-      toSingleString(recipe.totalTime) ||
-        mergeDurations(toSingleString(recipe.prepTime), toSingleString(recipe.cookTime)),
+    time: normalizeDuration(
+      toSingleString(recipe.totalTime),
+      toSingleString(recipe.prepTime),
+      toSingleString(recipe.cookTime),
     ),
     baseServings: extractServings(recipe.recipeYield),
     category: toSingleString(recipe.recipeCategory),
-    note: "",
+    note: extractRecipeNotes(html),
     ingredients,
     steps: parseJsonLdInstructions(recipe.recipeInstructions),
     warnings: [],
   };
 }
 
-function collectJsonLdRecipes(input: unknown, recipes: Record<string, unknown>[]) {
+type NodeIndex = Map<string, Record<string, unknown>>;
+
+function collectJsonLdRecipes(
+  input: unknown,
+  recipes: Record<string, unknown>[],
+  nodesById: NodeIndex,
+) {
   if (!input) return;
 
   if (Array.isArray(input)) {
     for (const item of input) {
-      collectJsonLdRecipes(item, recipes);
+      collectJsonLdRecipes(item, recipes, nodesById);
     }
     return;
   }
@@ -194,29 +207,52 @@ function collectJsonLdRecipes(input: unknown, recipes: Record<string, unknown>[]
   if (typeof input !== "object") return;
 
   const obj = input as Record<string, unknown>;
+  if (typeof obj["@id"] === "string" && Object.keys(obj).length > 1) {
+    nodesById.set(obj["@id"], obj);
+  }
+
   const type = String(obj["@type"] ?? "").toLowerCase();
   if (type.includes("recipe")) {
     recipes.push(obj);
   }
 
   if (Array.isArray(obj["@graph"])) {
-    collectJsonLdRecipes(obj["@graph"], recipes);
+    collectJsonLdRecipes(obj["@graph"], recipes, nodesById);
   }
 
   if (obj.mainEntity) {
-    collectJsonLdRecipes(obj.mainEntity, recipes);
+    collectJsonLdRecipes(obj.mainEntity, recipes, nodesById);
   }
+}
+
+/**
+ * Recipe notes from WP Recipe Maker, the plugin most food blogs use. Ingredients
+ * often say "(Note 1)", which means nothing without these.
+ */
+function extractRecipeNotes(html: string): string {
+  const open = html.match(
+    /<div[^>]*class=["'](?:[^"']*\s)?wprm-recipe-notes(?:\s[^"']*)?["'][^>]*>/i,
+  );
+  if (!open || open.index === undefined) return "";
+
+  const body = html
+    .slice(open.index + open[0].length, open.index + open[0].length + 20_000)
+    .replace(/<div[^>]*>\s*<\/div>/gi, "\n");
+  const end = body.search(/<\/div>/i);
+  const content = end === -1 ? body : body.slice(0, end);
+
+  return sanitizeMultiline(content.replace(/<br\s*\/?\s*>|<\/(?:p|li|span)>/gi, "\n"));
 }
 
 function parseFromMicrodata(html: string) {
   const ingredientValues = Array.from(
     html.matchAll(/itemprop=["']recipeIngredient["'][^>]*>([\s\S]*?)<\//gi),
-  ).map((match) => stripHtml(match[1]));
+  ).map((match) => sanitize(match[1]));
 
   const stepValues = Array.from(
     html.matchAll(/itemprop=["'](?:recipeInstructions|text)["'][^>]*>([\s\S]*?)<\//gi),
   )
-    .map((match) => stripHtml(match[1]))
+    .map((match) => sanitize(match[1]))
     .filter(Boolean);
 
   if (ingredientValues.length === 0 && stepValues.length === 0) {
@@ -285,7 +321,7 @@ function normalizeDraft(
   const time = sanitize(input.time);
   const baseServings = normalizeServings(input.baseServings);
   const category = sanitize(input.category);
-  const note = sanitize(input.note);
+  const note = sanitizeMultiline(input.note);
 
   const ingredients = input.ingredients
     .map((item) => ({
@@ -318,22 +354,176 @@ function normalizeDraft(
   };
 }
 
-function parseIngredientStrings(items: string[]) {
+// Only these words count as units, so "2 large eggs" stays qty 2, name "large eggs".
+const UNITS = [
+  "fl\\.? ?oz",
+  "tablespoons?",
+  "tbsps?",
+  "tbs",
+  "teaspoons?",
+  "tsps?",
+  "cups?",
+  "kilograms?",
+  "kgs?",
+  "grams?",
+  "g",
+  "milligrams?",
+  "mg",
+  "millilit(?:re|er)s?",
+  "ml",
+  "lit(?:re|er)s?",
+  "l",
+  "ounces?",
+  "oz",
+  "pounds?",
+  "lbs?",
+  "pints?",
+  "quarts?",
+  "qts?",
+  "pinch(?:es)?",
+  "dash(?:es)?",
+  "cloves?",
+  "cans?",
+  "tins?",
+  "sticks?",
+  "slices?",
+  "bunch(?:es)?",
+  "handfuls?",
+  "sprigs?",
+  "pieces?",
+  "packets?",
+  "packages?",
+  "heads?",
+  "stalks?",
+  "sheets?",
+  "cm",
+  "inch(?:es)?",
+].join("|");
+
+const QTY = String.raw`\d+\s+\d+\/\d+|\d+\/\d+|\d+(?:\.\d+)?`;
+const UNIT = String.raw`(?:${UNITS})\.?(?![a-z])`;
+
+// "2 1/2 cups flour", "250g macaroni", "2-3 cloves garlic"
+const INGREDIENT_PATTERN = new RegExp(
+  String.raw`^(${QTY})(?:\s*(?:-|–|to)\s*(?:${QTY}))?\s*(${UNIT})?\s*(.*)$`,
+  "i",
+);
+// The same amount in another unit right after the first: "/ 8 oz" or "(15g)".
+const ALT_MEASURE_PATTERN = new RegExp(
+  String.raw`^(?:\/\s*(?:${QTY})\s*${UNIT}|\(\s*(?:${QTY})\s*${UNIT}\s*\))\s*`,
+  "i",
+);
+
+const UNICODE_FRACTIONS: Record<string, string> = {
+  "½": "1/2",
+  "⅓": "1/3",
+  "⅔": "2/3",
+  "¼": "1/4",
+  "¾": "3/4",
+  "⅕": "1/5",
+  "⅛": "1/8",
+  "⅜": "3/8",
+  "⅝": "5/8",
+  "⅞": "7/8",
+};
+
+function parseIngredientStrings(items: string[]): DraftIngredient[] {
   return items
-    .map((raw) => sanitize(raw))
+    .map((raw) => normalizeFractionChars(sanitize(raw)))
     .filter(Boolean)
     .map((text) => {
-      const match = text.match(/^([0-9]+(?:\.[0-9]+)?(?:\/[0-9]+)?)\s*([a-zA-Z]+)?\s+(.+)$/);
-      if (!match) {
-        return { name: text, qty: "1", unit: "" };
+      const match = text.match(INGREDIENT_PATTERN);
+      if (!match || !match[3]) {
+        return { name: cleanIngredientName(text), qty: "1", unit: "" };
       }
 
+      let rest = match[3];
+      if (match[2]) {
+        rest = rest.replace(ALT_MEASURE_PATTERN, "");
+      }
+      rest = rest.replace(/^of\s+/i, "");
+
       return {
-        qty: normalizeFraction(match[1]),
-        unit: sanitize(match[2] || ""),
-        name: sanitize(match[3]),
+        qty: parseQuantity(match[1]),
+        unit: match[2] ? match[2].replace(/\.$/, "") : "",
+        name: cleanIngredientName(rest),
       };
     });
+}
+
+/** "1½" → "1 1/2", "⅔" → "2/3" */
+function normalizeFractionChars(value: string) {
+  return value
+    .replace(/⁄/g, "/")
+    .replace(/(\d?)\s*([½⅓⅔¼¾⅕⅛⅜⅝⅞])/g, (_, whole: string, frac: string) =>
+      whole ? `${whole} ${UNICODE_FRACTIONS[frac]}` : UNICODE_FRACTIONS[frac],
+    );
+}
+
+/** "2/3" → "0.67", "1 1/2" → "1.5" */
+function parseQuantity(value: string) {
+  const total = value
+    .trim()
+    .split(/\s+/)
+    .reduce((sum, part) => {
+      const [top, bottom] = part.split("/").map(Number);
+      return sum + (bottom ? top / bottom : top);
+    }, 0);
+
+  return Number.isFinite(total) ? String(Number(total.toFixed(2))) : value;
+}
+
+/**
+ * Tidies the brackets WP Recipe Maker leaves in ingredient names:
+ * "milk (, warmed (low or full fat))" → "milk, warmed (low or full fat)"
+ * "panko breadcrumbs ((Note 1))"      → "panko breadcrumbs"
+ */
+function cleanIngredientName(value: string) {
+  let name = value
+    .replace(/\(\s*(?:see\s+)?notes?\s*\d+[^()]*\)/gi, "")
+    .replace(/\b(?:see\s+)?notes?\s*\d+\b/gi, "");
+
+  let previous;
+  do {
+    previous = name;
+    name = unwrapRedundantParens(name.replace(/\(\s*\)/g, ""));
+  } while (name !== previous);
+
+  return sanitize(
+    name
+      .replace(/\s+,/g, ",")
+      .replace(/,(\s*,)+/g, ",")
+      .replace(/^[\s,]+|[\s,]+$/g, ""),
+  );
+}
+
+/** Replaces one "((x))" with "(x)", or one "(, x)" with ", x". */
+function unwrapRedundantParens(value: string) {
+  for (let open = value.indexOf("("); open !== -1; open = value.indexOf("(", open + 1)) {
+    const close = findClosingParen(value, open);
+    if (close === -1) return value;
+
+    const inner = value.slice(open + 1, close).trim();
+    const before = value.slice(0, open);
+    const after = value.slice(close + 1);
+
+    if (inner.startsWith("(") && findClosingParen(inner, 0) === inner.length - 1) {
+      return `${before}${inner}${after}`;
+    }
+    if (inner.startsWith(",")) {
+      return `${before.trimEnd()}, ${inner.slice(1).trim()}${after}`;
+    }
+  }
+  return value;
+}
+
+function findClosingParen(value: string, open: number) {
+  let depth = 0;
+  for (let i = open; i < value.length; i++) {
+    if (value[i] === "(") depth++;
+    if (value[i] === ")" && --depth === 0) return i;
+  }
+  return -1;
 }
 
 function parseJsonLdInstructions(value: unknown): string[] {
@@ -360,27 +550,27 @@ function parseJsonLdInstructions(value: unknown): string[] {
   return [];
 }
 
-function extractSourceName(recipe: Record<string, unknown>) {
-  const publisher = recipe.publisher;
-  const author = recipe.author;
-
-  const publisherName = extractName(publisher);
-  if (publisherName) return publisherName;
-
-  const authorName = extractName(author);
-  if (authorName) return authorName;
-
-  return "Imported from URL";
+function extractSourceName(
+  recipe: Record<string, unknown>,
+  nodesById: NodeIndex,
+  siteName: string,
+) {
+  return (
+    extractName(recipe.publisher, nodesById) ||
+    siteName ||
+    extractName(recipe.author, nodesById) ||
+    "Imported from URL"
+  );
 }
 
-function extractName(value: unknown): string {
+function extractName(value: unknown, nodesById: NodeIndex): string {
   if (!value) return "";
 
   if (typeof value === "string") return sanitize(value);
 
   if (Array.isArray(value)) {
     for (const entry of value) {
-      const name = extractName(entry);
+      const name = extractName(entry, nodesById);
       if (name) return name;
     }
     return "";
@@ -390,6 +580,11 @@ function extractName(value: unknown): string {
     const obj = value as Record<string, unknown>;
     if (typeof obj.name === "string") {
       return sanitize(obj.name);
+    }
+    // A reference such as { "@id": "#/schema/person/123" }: look the node up.
+    const target = typeof obj["@id"] === "string" ? nodesById.get(obj["@id"]) : undefined;
+    if (target && typeof target.name === "string") {
+      return sanitize(target.name);
     }
   }
 
@@ -476,44 +671,89 @@ function toStringArray(value: unknown): string[] {
   return [];
 }
 
-function normalizeIsoDuration(value: string): string {
-  const input = value.trim();
-  if (!input.startsWith("P")) return input;
+/** Total time, or prep + cook when the total is missing, as "45 min" or "1h 10m". */
+function normalizeDuration(total: string, prep: string, cook: string): string {
+  const totalMinutes = isoDurationToMinutes(total);
+  if (totalMinutes) return formatMinutes(totalMinutes);
 
-  const match = input.match(/P(?:\d+D)?T?(?:(\d+)H)?(?:(\d+)M)?/i);
-  if (!match) return input;
+  const summed = (isoDurationToMinutes(prep) ?? 0) + (isoDurationToMinutes(cook) ?? 0);
+  if (summed > 0) return formatMinutes(summed);
 
-  const hours = Number.parseInt(match[1] || "0", 10);
-  const minutes = Number.parseInt(match[2] || "0", 10);
-
-  if (!hours && !minutes) return input;
-
-  if (hours && minutes) return `${hours}h ${minutes}m`;
-  if (hours) return `${hours}h`;
-  return `${minutes} min`;
+  // Not an ISO duration (some sites write "1 hour"): keep their text.
+  return isoDurationToMinutes(total) === null ? total : "";
 }
 
-function mergeDurations(prep: string, cook: string): string {
-  if (!prep && !cook) return "";
-  if (!prep) return cook;
-  if (!cook) return prep;
-  return `${prep} + ${cook}`;
+/** "PT1H10M" → 70. Returns null for anything that isn't an ISO 8601 duration. */
+function isoDurationToMinutes(value: string): number | null {
+  const match = value
+    .trim()
+    .match(/^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:\d+(?:\.\d+)?S)?)?$/i);
+  if (!match) return null;
+
+  const [, days = "0", hours = "0", minutes = "0"] = match;
+  return Number(days) * 1440 + Number(hours) * 60 + Number(minutes);
 }
 
+function formatMinutes(total: number) {
+  const hours = Math.floor(total / 60);
+  const minutes = total % 60;
+  if (!hours) return `${minutes} min`;
+  if (!minutes) return `${hours}h`;
+  return `${hours}h ${minutes}m`;
+}
+
+const NAMED_ENTITIES: Record<string, string> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: " ",
+  ndash: "–",
+  mdash: "—",
+  hellip: "…",
+  deg: "°",
+  times: "×",
+  frac12: "½",
+  frac14: "¼",
+  frac34: "¾",
+  lsquo: "‘",
+  rsquo: "’",
+  ldquo: "“",
+  rdquo: "”",
+  prime: "′",
+  Prime: "″",
+};
+
+/** "I&#039;ve" → "I've", "9&quot;" → '9"' */
+function decodeEntities(value: string) {
+  return value.replace(/&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]*);/gi, (entity, code: string) => {
+    if (code.startsWith("#")) {
+      const point =
+        code[1].toLowerCase() === "x"
+          ? Number.parseInt(code.slice(2), 16)
+          : Number.parseInt(code.slice(1), 10);
+      return point > 0 && point <= 0x10ffff ? String.fromCodePoint(point) : entity;
+    }
+    return NAMED_ENTITIES[code] ?? NAMED_ENTITIES[code.toLowerCase()] ?? entity;
+  });
+}
+
+/** Text with any HTML tags and entities removed, on one line. */
 function sanitize(value: string) {
-  return value.replace(/\s+/g, " ").trim();
+  return decodeEntities(value.replace(/<\/?[a-z][^>]*>/gi, " "))
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
-function stripHtml(value: string) {
-  return sanitize(
-    value
-      .replace(/<br\s*\/?\s*>/gi, "\n")
-      .replace(/<[^>]+>/g, " ")
-      .replace(/&nbsp;/g, " ")
-      .replace(/&amp;/g, "&")
-      .replace(/&quot;/g, '"')
-      .replace(/&#39;/g, "'"),
-  );
+/** Like sanitize, but keeps line breaks and drops empty lines. */
+function sanitizeMultiline(value: string) {
+  return value
+    .replace(/<br\s*\/?\s*>/gi, "\n")
+    .split("\n")
+    .map(sanitize)
+    .filter(Boolean)
+    .join("\n");
 }
 
 function extractMetaContent(html: string, attr: "name" | "property", value: string) {
@@ -540,20 +780,7 @@ function extractTagContent(html: string, tag: string) {
   const expression = new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`, "i");
   const match = html.match(expression);
   if (!match) return "";
-  return stripHtml(match[1]);
-}
-
-function normalizeFraction(value: string) {
-  if (!value.includes("/")) return value;
-
-  const [left, right] = value.split("/");
-  const numerator = Number.parseFloat(left);
-  const denominator = Number.parseFloat(right);
-  if (!numerator || !denominator) {
-    return value;
-  }
-
-  return (numerator / denominator).toFixed(2).replace(/\.00$/, "");
+  return sanitize(match[1]);
 }
 
 function escapeRegex(value: string) {
