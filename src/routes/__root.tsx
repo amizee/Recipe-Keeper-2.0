@@ -75,14 +75,18 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Lovable App" },
-      { name: "description", content: "Lovable Generated Project" },
-      { name: "author", content: "Lovable" },
-      { property: "og:title", content: "Lovable App" },
-      { property: "og:description", content: "Lovable Generated Project" },
+      { title: "Recipe Cooker" },
+      {
+        name: "description",
+        content: "Import recipes from any site, scale them to your table, and keep a cook journal.",
+      },
+      { property: "og:title", content: "Recipe Cooker" },
+      {
+        property: "og:description",
+        content: "Import recipes from any site, scale them to your table, and keep a cook journal.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
-      { name: "twitter:site", content: "@Lovable" },
     ],
     links: [
       {
