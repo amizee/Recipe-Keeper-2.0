@@ -6,7 +6,6 @@ import { Minus, Plus, ArrowLeft, Heart, Share2, Check, Plus as PlusIcon, X } fro
 import { useEffect, useMemo, useState } from "react";
 
 type NoteEntry = { id: string; date: string; text: string };
-// cooked-state removed: "I cooked this" CTA was deprecated
 
 // Recipes are private, so they load in the browser once the user's session is known.
 // The server can't see the session, which is why there's no route loader here.
@@ -56,6 +55,34 @@ function RecipePage() {
   return <RecipeView recipe={recipe} />;
 }
 
+// A bullet ("-", "*", "•") or a number ("1." or "1)") that starts a point.
+const NOTE_MARKER = /^\s*(?:[-*•]|\d+[.)])\s+/;
+
+/**
+ * Splits the recipe's note into points only where the note itself uses
+ * bullets or numbers. Lines without a marker stay in the point above them,
+ * each still on its own line. A note without any markers comes back whole,
+ * as one point. Line breaks are always kept (rendered with pre-line).
+ */
+function splitNote(note: string | null | undefined): string[] {
+  const text = (note ?? "").trim();
+  if (!text) return [];
+
+  const lines = text.split(/\r?\n/);
+  if (!lines.some((line) => NOTE_MARKER.test(line))) return [text];
+
+  const points: string[] = [];
+  for (const line of lines) {
+    if (NOTE_MARKER.test(line) || points.length === 0) {
+      points.push(line.replace(NOTE_MARKER, "").trim());
+    } else {
+      // Keep every line, empty ones too, on its own line within the point.
+      points[points.length - 1] += `\n${line.trim()}`;
+    }
+  }
+  return points.map((point) => point.replace(/\n{3,}/g, "\n\n").trim()).filter(Boolean);
+}
+
 function RecipeView({ recipe }: { recipe: Recipe }) {
   useEffect(() => {
     document.title = `${recipe.title} — Heirloom`;
@@ -63,11 +90,8 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
 
   const [servings, setServings] = useState(recipe.baseServings);
 
-  const [notes, setNotes] = useState<NoteEntry[]>(() =>
-    recipe.note
-      ? [{ id: "seed", date: new Date().toISOString().slice(0, 10), text: recipe.note }]
-      : [],
-  );
+  const [notes, setNotes] = useState<NoteEntry[]>([]);
+  const recipeNotes = useMemo(() => splitNote(recipe.note), [recipe.note]);
   const [draft, setDraft] = useState("");
   const [draftDate, setDraftDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [checked, setChecked] = useState<Record<number, boolean>>({});
@@ -166,8 +190,8 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
                 <textarea
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
-                  placeholder="What changed this cook? Timings, swaps, pairings…"
-                  className="w-full min-h-22.5 bg-transparent text-sm text-note-foreground leading-relaxed outline-none resize-none placeholder:text-note-foreground/40 font-display italic"
+                  placeholder="What changed this cook? Timings, swaps, amounts?"
+                  className="w-full min-h-22.5 bg-transparent text-sm text-note-foreground leading-relaxed outline-none resize-none placeholder:text-note-foreground/40"
                 />
               </div>
 
@@ -191,7 +215,7 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
                     <textarea
                       value={n.text}
                       onChange={(e) => updateNote(n.id, e.target.value)}
-                      className="w-full min-h-15 bg-transparent text-sm text-note-foreground leading-relaxed outline-none resize-none font-display italic"
+                      className="w-full min-h-15 bg-transparent text-sm text-note-foreground leading-relaxed outline-none resize-none"
                     />
                   </li>
                 ))}
@@ -306,6 +330,30 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
                   })}
                 </ol>
               </section>
+
+              {recipeNotes.length > 0 && (
+                <section className="bg-note rounded-xl ring-1 ring-accent/10 px-4 py-3">
+                  <h3 className="text-[10px] uppercase tracking-[0.25em] font-semibold text-note-foreground/70 mb-2">
+                    Notes
+                  </h3>
+                  {recipeNotes.length === 1 ? (
+                    <p className="text-sm leading-relaxed text-note-foreground whitespace-pre-line text-pretty">
+                      {recipeNotes[0]}
+                    </p>
+                  ) : (
+                    <ol className="space-y-1 text-sm leading-relaxed text-note-foreground">
+                      {recipeNotes.map((note, i) => (
+                        <li key={i} className="flex gap-2">
+                          <span className="shrink-0 tabular-nums font-medium text-accent">
+                            {i + 1}.
+                          </span>
+                          <span className="whitespace-pre-line text-pretty">{note}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </section>
+              )}
             </div>
           </article>
         </div>

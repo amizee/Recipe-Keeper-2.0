@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { recipeKeys } from "@/lib/recipes";
 import { supabase } from "@/lib/supabase/client";
 import {
+  capitalizeFirst,
   createEmptyIngredient,
   draftToInsertPayload,
   EMPTY_IMPORT_DRAFT,
@@ -110,7 +111,7 @@ function ImportPage() {
 
     const cleanIngredients = draft.ingredients
       .map((ingredient) => ({
-        name: ingredient.name.trim(),
+        name: capitalizeFirst(ingredient.name),
         qtyRaw: ingredient.qty.trim(),
         unit: ingredient.unit.trim(),
       }))

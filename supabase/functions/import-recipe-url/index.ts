@@ -746,14 +746,15 @@ function sanitize(value: string) {
     .trim();
 }
 
-/** Like sanitize, but keeps line breaks and drops empty lines. */
+/** Like sanitize, but keeps line breaks; a run of empty lines becomes one. */
 function sanitizeMultiline(value: string) {
   return value
     .replace(/<br\s*\/?\s*>/gi, "\n")
     .split("\n")
     .map(sanitize)
-    .filter(Boolean)
-    .join("\n");
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
 
 function extractMetaContent(html: string, attr: "name" | "property", value: string) {

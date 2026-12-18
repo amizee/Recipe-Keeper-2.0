@@ -40,10 +40,16 @@ export function createEmptyIngredient(): ImportIngredient {
   return { name: "", qty: "", unit: "" };
 }
 
+/** Trims the text and upper-cases its first character, leaving the rest as-is. */
+export function capitalizeFirst(value: string) {
+  const trimmed = value.trim();
+  return trimmed.charAt(0).toLocaleUpperCase() + trimmed.slice(1);
+}
+
 export function normalizeDraft(input: Partial<ImportDraft> & { sourceUrl: string }): ImportDraft {
   const ingredients = (input.ingredients ?? [])
     .map((item) => ({
-      name: (item.name ?? "").trim(),
+      name: capitalizeFirst(item.name ?? ""),
       qty: (item.qty ?? "").toString().trim(),
       unit: (item.unit ?? "").trim(),
     }))
