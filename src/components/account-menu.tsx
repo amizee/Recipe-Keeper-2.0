@@ -1,4 +1,4 @@
-import { CircleUserRound, LogOut } from "lucide-react";
+import { CircleUserRound, LogOut, Moon, Sun } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -8,10 +8,22 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/lib/auth";
+import { useTheme } from "@/lib/theme";
 
-/** Account icon with the signed-in email and a sign-out option. */
-export function AccountMenu({ className }: { className: string }) {
+/**
+ * Account icon with the signed-in email and a sign-out option. With
+ * `themeToggle`, the menu also switches between light and dark mode
+ * (used on mobile, where there's no room for a separate button).
+ */
+export function AccountMenu({
+  className,
+  themeToggle = false,
+}: {
+  className: string;
+  themeToggle?: boolean;
+}) {
   const { user, signOut } = useAuth();
+  const { theme, toggle } = useTheme();
   if (!user) return null;
 
   return (
@@ -24,6 +36,19 @@ export function AccountMenu({ className }: { className: string }) {
           {user.email}
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        {themeToggle && (
+          <DropdownMenuItem onSelect={toggle}>
+            {theme === "dark" ? (
+              <>
+                <Sun /> Light mode
+              </>
+            ) : (
+              <>
+                <Moon /> Dark mode
+              </>
+            )}
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onSelect={() => void signOut()}>
           <LogOut /> Sign out
         </DropdownMenuItem>

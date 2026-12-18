@@ -2,6 +2,7 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { Home, BookOpen, Plus, ScanLine, Camera } from "lucide-react";
 import type { ReactNode } from "react";
 import { AccountMenu } from "@/components/account-menu";
+import { ThemeToggle } from "@/lib/theme";
 
 type NavItem = {
   to: "/" | "/library" | "/import" | "/journal";
@@ -60,6 +61,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             >
               <Plus className="size-4" /> Import recipe
             </Link>
+            <ThemeToggle className="size-9 grid place-items-center rounded-full text-muted-foreground hover:text-ink hover:bg-muted transition-colors" />
             <AccountMenu className="size-9 grid place-items-center rounded-full text-muted-foreground hover:text-ink hover:bg-muted transition-colors" />
           </div>
         </div>
@@ -97,7 +99,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             </Link>
           );
         })}
-        <AccountMenu className="size-11 grid place-items-center rounded-full text-bone/60" />
+        <AccountMenu
+          themeToggle
+          className="size-11 grid place-items-center rounded-full text-bone/60"
+        />
       </nav>
     </div>
   );

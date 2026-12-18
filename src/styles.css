@@ -60,6 +60,35 @@
   --ring: var(--accent);
 }
 
+.dark {
+  /* Same palette by lamplight — warm charcoal canvas, bone ink, brighter terracotta */
+  --bone: oklch(0.17 0.008 60);
+  --paper: oklch(0.21 0.009 60);
+  --ink: oklch(0.94 0.008 80);
+  --line: oklch(0.3 0.01 60);
+  --muted: oklch(0.25 0.009 60);
+  --muted-foreground: oklch(0.7 0.012 70);
+  --accent: oklch(0.66 0.14 43);
+  --accent-foreground: oklch(0.17 0.008 60);
+  --accent-soft: oklch(0.28 0.045 45);
+  --note: oklch(0.26 0.035 70);
+  --note-foreground: oklch(0.88 0.05 80);
+
+  color-scheme: dark;
+}
+
+/* Theme switch: one smooth crossfade of the whole page (see src/lib/theme.tsx). */
+.theme-switching,
+.theme-switching * {
+  transition: none !important;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 200ms;
+  animation-timing-function: ease-in-out;
+}
+
 @layer base {
   * {
     border-color: var(--color-border);
