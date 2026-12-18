@@ -1,8 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
-import { cookLog, recipes, stats, getRecipe } from "@/lib/recipes";
-import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useState } from "react";
+import { useRecipes, type RecipeSummary } from "@/lib/recipes";
+import { Camera, ChevronLeft, ChevronRight } from "lucide-react";
+import { useMemo, useState } from "react";
 
 export const Route = createFileRoute("/journal")({
   head: () => ({
@@ -14,13 +14,28 @@ export const Route = createFileRoute("/journal")({
   component: JournalPage,
 });
 
-// Favourites = captures whose recipe exists, ranked by how often cooked
-const favourites = cookLog
-  .filter((c) => getRecipe(c.recipeId))
-  .sort((a, b) => getRecipe(b.recipeId)!.cookedTimes - getRecipe(a.recipeId)!.cookedTimes)
-  .slice(0, 5);
+/** A photo and caption from one cook of a recipe. */
+type Capture = { id: string; recipeId: string; image: string; date: string; caption: string };
+
+/**
+ * There's no cook log table yet, so there are no captures. Once there is one,
+ * load them here (like useRecipes in src/lib/recipes.ts) and the slideshow and
+ * gallery below will fill in.
+ */
+const captures: Capture[] = [];
 
 function JournalPage() {
+  const { data: recipes = [] } = useRecipes();
+  const recipesById = useMemo(() => new Map(recipes.map((r) => [r.id, r])), [recipes]);
+  const getRecipe = (id: string) => recipesById.get(id);
+  const totalCooks = recipes.reduce((sum, r) => sum + r.cookedTimes, 0);
+
+  // Favourites = captures whose recipe exists, ranked by how often cooked
+  const favourites = captures
+    .filter((c) => recipesById.has(c.recipeId))
+    .sort((a, b) => getRecipe(b.recipeId)!.cookedTimes - getRecipe(a.recipeId)!.cookedTimes)
+    .slice(0, 5);
+
   const [slide, setSlide] = useState(0);
   const total = favourites.length;
   const go = (n: number) => setSlide((slide + n + total) % total);
@@ -41,8 +56,8 @@ function JournalPage() {
 
         {/* Stat strip */}
         <div className="grid grid-cols-2 gap-3 mb-10 lg:mb-14 max-w-xl">
-          <StatTile big={stats.cookedThisMonth} label="cooks this month" />
-          <StatTile big={stats.totalCooks} label="total cooks" />
+          <StatTile big={recipes.length} label="recipes" />
+          <StatTile big={totalCooks} label="total cooks" />
         </div>
 
         {/* Favourites slideshow */}
@@ -125,40 +140,58 @@ function JournalPage() {
           </section>
         )}
 
+        {captures.length === 0 && (
+          <section className="rounded-3xl border-2 border-dashed border-line bg-muted/50 px-6 py-16 lg:py-24 flex flex-col items-center text-center gap-3">
+            <Camera className="size-7 text-muted-foreground" />
+            <p className="font-display text-2xl font-medium">No cooks logged yet</p>
+            <p className="text-sm text-muted-foreground max-w-sm">
+              Photos and notes from each time you cook a recipe will be collected here.
+            </p>
+          </section>
+        )}
+
         {/* Photo gallery — Pinterest-style masonry */}
-        <section>
-          <div className="flex items-baseline justify-between mb-6">
-            <h2 className="font-display text-2xl font-medium">Captures</h2>
-            <span className="text-xs text-muted-foreground">Tap to revisit the recipe</span>
-          </div>
-          {/* One layout per breakpoint, so the column count works with server rendering
+        {captures.length > 0 && (
+          <section>
+            <div className="flex items-baseline justify-between mb-6">
+              <h2 className="font-display text-2xl font-medium">Captures</h2>
+              <span className="text-xs text-muted-foreground">Tap to revisit the recipe</span>
+            </div>
+            {/* One layout per breakpoint, so the column count works with server rendering
               (no flash on load). Hidden layouts don't load their lazy images. */}
-          <div className="md:hidden">
-            <Masonry columns={2} />
-          </div>
-          <div className="hidden md:block lg:hidden">
-            <Masonry columns={3} />
-          </div>
-          <div className="hidden lg:block">
-            <Masonry columns={4} />
-          </div>
-        </section>
+            <div className="md:hidden">
+              <Masonry columns={2} captures={captures} getRecipe={getRecipe} />
+            </div>
+            <div className="hidden md:block lg:hidden">
+              <Masonry columns={3} captures={captures} getRecipe={getRecipe} />
+            </div>
+            <div className="hidden lg:block">
+              <Masonry columns={4} captures={captures} getRecipe={getRecipe} />
+            </div>
+          </section>
+        )}
       </div>
     </AppShell>
   );
 }
-
-type Capture = (typeof cookLog)[number];
 
 /**
  * Masonry: equal-width columns, each tile keeps its own height, and every
  * capture goes into the currently shortest column — so reading order runs
  * left to right like Pinterest, and column bottoms stay roughly even.
  */
-function Masonry({ columns }: { columns: number }) {
+function Masonry({
+  columns,
+  captures,
+  getRecipe,
+}: {
+  columns: number;
+  captures: Capture[];
+  getRecipe: (id: string) => RecipeSummary | undefined;
+}) {
   const cols: Capture[][] = Array.from({ length: columns }, () => []);
   const heights = new Array<number>(columns).fill(0);
-  for (const c of cookLog) {
+  for (const c of captures) {
     const [w, h] = tileRatio(c.id);
     const shortest = heights.indexOf(Math.min(...heights));
     cols[shortest].push(c);
@@ -170,7 +203,7 @@ function Masonry({ columns }: { columns: number }) {
       {cols.map((col, i) => (
         <div key={i} className="flex min-w-0 flex-1 flex-col gap-4 lg:gap-5">
           {col.map((c) => (
-            <CaptureTile key={c.id} capture={c} />
+            <CaptureTile key={c.id} capture={c} recipe={getRecipe(c.recipeId)} />
           ))}
         </div>
       ))}
@@ -178,8 +211,7 @@ function Masonry({ columns }: { columns: number }) {
   );
 }
 
-function CaptureTile({ capture: c }: { capture: Capture }) {
-  const recipe = recipes.find((r) => r.id === c.recipeId);
+function CaptureTile({ capture: c, recipe }: { capture: Capture; recipe?: RecipeSummary }) {
   const [w, h] = tileRatio(c.id);
 
   const inner = (

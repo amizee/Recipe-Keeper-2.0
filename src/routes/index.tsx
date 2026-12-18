@@ -1,8 +1,11 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
 import { KitchenScene } from "@/components/kitchen-scene";
-import { recipes, cookLog, stats } from "@/lib/recipes";
-import { Flame, Search, Link as LinkIcon, ScanLine, ArrowUpRight, ArrowRight } from "lucide-react";
+import { RecipeImage } from "@/components/recipe-image";
+import { useRecipes } from "@/lib/recipes";
+import { Search, Link as LinkIcon, ScanLine, ArrowUpRight, ArrowRight, Camera } from "lucide-react";
+
+import { supabase } from "../lib/supabase/client.ts";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -20,12 +23,18 @@ export const Route = createFileRoute("/")({
       },
     ],
   }),
+  // loader: async () => {
+  //   const { data: instruments } = await supabase.from("instruments").select();
+  //   return { instruments };
+  // },
   component: Home,
 });
 
 function Home() {
-  const saved = recipes.slice(1, 4);
-  const recent = cookLog.slice(0, 4);
+  const { data: recipes = [], isPending } = useRecipes();
+  const saved = recipes.slice(0, 3);
+  const totalCooks = recipes.reduce((sum, r) => sum + r.cookedTimes, 0);
+  // const { instruments } = Route.useLoaderData();
 
   return (
     <AppShell>
@@ -37,23 +46,15 @@ function Home() {
           <KitchenScene className="absolute inset-0" />
           <div className="pointer-events-none absolute inset-0 bg-linear-to-t from-ink via-ink/20 to-transparent md:bg-linear-to-r md:from-ink/90 md:via-ink/35 md:to-transparent" />
 
-          {/* Top row: greeting + streak */}
-          <div className="pointer-events-none select-none absolute top-5 left-5 right-5 lg:top-8 lg:left-10 lg:right-10 flex items-start justify-between gap-4 text-bone">
-            <p className="text-[10px] uppercase tracking-[0.3em] text-bone/80">
-              Good evening · Sunday
-            </p>
-            <div className="flex items-center gap-2 bg-bone/15 backdrop-blur-md px-3 py-1.5 rounded-full ring-1 ring-bone/25">
-              <Flame className="size-3.5" />
-              <span className="text-[11px] uppercase tracking-wider font-semibold whitespace-nowrap">
-                {stats.streak} day streak
-              </span>
-            </div>
+          {/* Top row: greeting */}
+          <div className="pointer-events-none select-none absolute top-5 left-5 right-5 lg:top-8 lg:left-10 lg:right-10 text-bone">
+            <p className="text-[10px] uppercase tracking-[0.3em] text-bone/80">{greeting()}</p>
           </div>
 
           {/* Bottom: welcome. Text lets the mouse through to the scene; only the buttons are clickable. */}
           <div className="pointer-events-none select-none absolute bottom-0 left-0 right-0 p-6 lg:p-10 text-bone md:max-w-[60%]">
             <p className="text-[10px] uppercase tracking-[0.3em] text-bone/75 mb-3">
-              Your kitchen · {stats.cookedThisMonth} cooks this month
+              Your kitchen · {recipes.length} {recipes.length === 1 ? "recipe" : "recipes"}
             </p>
             <h1 className="font-display text-4xl md:text-5xl lg:text-7xl font-medium leading-[0.95] tracking-tight text-balance mb-6">
               What's cooking tonight?
@@ -109,24 +110,42 @@ function Home() {
         <section className="mb-20 lg:mb-28">
           <SectionHeader
             index="02"
-            title="Saved for later"
-            caption="Picked up where you left off"
+            title="Recently added"
+            caption="The latest recipes in your library"
             link={{ to: "/library", label: "All recipes" }}
           />
 
+          {!isPending && saved.length === 0 && (
+            <div className="rounded-3xl bg-card ring-1 ring-line p-8 lg:p-12 text-center">
+              <p className="font-display text-2xl font-medium">No recipes yet</p>
+              <p className="text-sm text-muted-foreground mt-2 mb-6">
+                Import one from any recipe website and it will show up here.
+              </p>
+              <Link
+                to="/import"
+                className="inline-flex items-center gap-2 h-11 px-5 bg-ink text-bone rounded-full text-sm font-medium hover:bg-ink/90 transition"
+              >
+                Import a recipe
+              </Link>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5 lg:gap-8">
+            {isPending &&
+              [0, 1, 2].map((i) => (
+                <div key={i} className="aspect-4/5 rounded-2xl bg-muted animate-pulse" />
+              ))}
             {saved.map((r) => (
               <Link key={r.id} to="/recipe/$id" params={{ id: r.id }} className="group block">
                 <div className="aspect-4/5 rounded-2xl overflow-hidden bg-muted ring-1 ring-line mb-4">
-                  <img
+                  <RecipeImage
                     src={r.image}
                     alt={r.title}
-                    loading="lazy"
-                    className="size-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+                    className="transition-transform duration-500 group-hover:scale-[1.04]"
                   />
                 </div>
                 <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground mb-1">
-                  {r.source} · {r.time}
+                  {[r.source, r.time].filter(Boolean).join(" · ")}
                 </p>
                 <h3 className="font-display text-xl font-medium leading-tight group-hover:text-accent transition-colors text-balance">
                   {r.title}
@@ -155,53 +174,48 @@ function Home() {
                 <div className="grid grid-cols-2 gap-6">
                   <div>
                     <div className="font-display text-5xl lg:text-6xl font-medium leading-none">
-                      {stats.totalCooks}
+                      {recipes.length}
+                    </div>
+                    <div className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground mt-3">
+                      Recipes
+                    </div>
+                  </div>
+                  <div>
+                    <div className="font-display text-5xl lg:text-6xl font-medium leading-none text-accent">
+                      {totalCooks}
                     </div>
                     <div className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground mt-3">
                       Total cooks
                     </div>
                   </div>
-                  <div>
-                    <div className="font-display text-5xl lg:text-6xl font-medium leading-none text-accent">
-                      {stats.cookedThisMonth}
-                    </div>
-                    <div className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground mt-3">
-                      This month
-                    </div>
-                  </div>
                 </div>
               </div>
-              <p className="font-display italic text-base lg:text-lg text-muted-foreground text-pretty mt-8">
-                "{recent[0].caption}"
-                <span className="block not-italic font-sans text-[10px] uppercase tracking-widest text-muted-foreground/70 mt-2">
-                  — {recent[0].date}
-                </span>
-              </p>
             </div>
 
-            {/* Recent grid */}
-            <div className="grid grid-cols-2 gap-3 lg:gap-4">
-              {recent.map((c) => (
-                <Link
-                  key={c.id}
-                  to="/journal"
-                  className="aspect-square rounded-2xl overflow-hidden bg-muted ring-1 ring-line group relative"
-                >
-                  <img
-                    src={c.image}
-                    alt={c.caption}
-                    loading="lazy"
-                    className="size-full object-cover transition-transform duration-500 group-hover:scale-[1.05]"
-                  />
-                  <div className="absolute inset-0 bg-linear-to-t from-ink/70 to-transparent opacity-0 group-hover:opacity-100 transition" />
-                </Link>
-              ))}
-            </div>
+            {/* Captures will go here once cooks can be logged with photos. */}
+            <Link
+              to="/journal"
+              className="rounded-3xl border-2 border-dashed border-line bg-muted/50 p-8 lg:p-10 flex flex-col items-center justify-center text-center gap-3 hover:border-ink/25 transition min-h-60"
+            >
+              <Camera className="size-6 text-muted-foreground" />
+              <p className="font-display text-xl font-medium">No cooks logged yet</p>
+              <p className="text-sm text-muted-foreground max-w-xs">
+                Photos and notes from each cook will appear here.
+              </p>
+            </Link>
           </div>
         </section>
       </div>
     </AppShell>
   );
+}
+
+/** "Good evening · Sunday", from the visitor's own clock. */
+function greeting() {
+  const now = new Date();
+  const hour = now.getHours();
+  const part = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+  return `${part} · ${now.toLocaleDateString("en", { weekday: "long" })}`;
 }
 
 function SectionHeader({

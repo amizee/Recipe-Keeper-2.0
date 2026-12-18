@@ -1,7 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
-import { recipes } from "@/lib/recipes";
-import { Search } from "lucide-react";
+import { RecipeImage } from "@/components/recipe-image";
+import { useRecipes } from "@/lib/recipes";
+import { Plus, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 
 export const Route = createFileRoute("/library")({
@@ -14,22 +15,31 @@ export const Route = createFileRoute("/library")({
   component: LibraryPage,
 });
 
-const categories = ["All", "Mains", "Salads", "Bakes"];
-
 function LibraryPage() {
+  const { data: recipes = [], isPending, error } = useRecipes();
   const [q, setQ] = useState("");
   const [cat, setCat] = useState("All");
 
+  // Categories come from the recipes themselves, e.g. "Side", "Dessert".
+  const categories = useMemo(
+    () =>
+      ["All", ...new Set(recipes.map((r) => r.category).filter(Boolean))].sort((a, b) =>
+        a === "All" ? -1 : b === "All" ? 1 : a.localeCompare(b),
+      ),
+    [recipes],
+  );
+
   const filtered = useMemo(() => {
+    const query = q.trim().toLowerCase();
     return recipes.filter((r) => {
       const okCat = cat === "All" || r.category === cat;
       const okQ =
-        !q ||
-        r.title.toLowerCase().includes(q.toLowerCase()) ||
-        r.ingredients.some((i) => i.name.toLowerCase().includes(q.toLowerCase()));
+        !query ||
+        r.title.toLowerCase().includes(query) ||
+        r.ingredientNames.some((name) => name.toLowerCase().includes(query));
       return okCat && okQ;
     });
-  }, [q, cat]);
+  }, [recipes, q, cat]);
 
   return (
     <AppShell>
@@ -81,15 +91,14 @@ function LibraryPage() {
           {filtered.map((r) => (
             <Link key={r.id} to="/recipe/$id" params={{ id: r.id }} className="group block">
               <div className="aspect-4/3 rounded-2xl overflow-hidden bg-muted ring-1 ring-line mb-4">
-                <img
+                <RecipeImage
                   src={r.image}
                   alt={r.title}
-                  loading="lazy"
-                  className="size-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+                  className="transition-transform duration-500 group-hover:scale-[1.04]"
                 />
               </div>
               <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground mb-1">
-                {r.category} · {r.time}
+                {[r.category, r.time].filter(Boolean).join(" · ") || "Recipe"}
               </p>
               <h3 className="font-display text-xl font-medium leading-tight group-hover:text-accent transition-colors text-balance">
                 {r.title}
@@ -99,7 +108,36 @@ function LibraryPage() {
           ))}
         </div>
 
-        {filtered.length === 0 && (
+        {isPending && (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 lg:gap-8">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="aspect-4/3 rounded-2xl bg-muted animate-pulse" />
+            ))}
+          </div>
+        )}
+
+        {error && (
+          <p className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700">
+            Couldn't load your recipes: {error.message}
+          </p>
+        )}
+
+        {!isPending && !error && recipes.length === 0 && (
+          <div className="text-center py-24">
+            <p className="font-display text-2xl font-medium">Your library is empty</p>
+            <p className="text-sm text-muted-foreground mt-2 mb-6">
+              Import a recipe from any website to get started.
+            </p>
+            <Link
+              to="/import"
+              className="inline-flex items-center gap-2 h-11 px-5 bg-ink text-bone rounded-full text-sm font-medium hover:bg-ink/90 transition"
+            >
+              <Plus className="size-4" /> Import a recipe
+            </Link>
+          </div>
+        )}
+
+        {recipes.length > 0 && filtered.length === 0 && (
           <div className="text-center py-24 text-muted-foreground text-sm">
             No recipes match. Try a different search.
           </div>

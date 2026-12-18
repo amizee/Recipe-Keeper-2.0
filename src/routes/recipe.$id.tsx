@@ -1,44 +1,66 @@
-import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
-import { getRecipe, type Ingredient } from "@/lib/recipes";
+import { RecipeImage } from "@/components/recipe-image";
+import { useRecipe, type Ingredient, type Recipe } from "@/lib/recipes";
 import { Minus, Plus, ArrowLeft, Heart, Share2, Check, Plus as PlusIcon, X } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 type NoteEntry = { id: string; date: string; text: string };
 // cooked-state removed: "I cooked this" CTA was deprecated
 
+// Recipes are private, so they load in the browser once the user's session is known.
+// The server can't see the session, which is why there's no route loader here.
 export const Route = createFileRoute("/recipe/$id")({
-  loader: ({ params }) => {
-    const recipe = getRecipe(params.id);
-    if (!recipe) throw notFound();
-    return { recipe };
-  },
-  head: ({ loaderData }) => ({
-    meta: loaderData
-      ? [
-          { title: `${loaderData.recipe.title} — Heirloom` },
-          { name: "description", content: loaderData.recipe.subtitle },
-          { property: "og:title", content: loaderData.recipe.title },
-          { property: "og:description", content: loaderData.recipe.subtitle },
-          { property: "og:image", content: loaderData.recipe.image },
-        ]
-      : [],
-  }),
-  notFoundComponent: () => (
-    <AppShell>
-      <div className="text-center py-32 text-muted-foreground">Recipe not found.</div>
-    </AppShell>
-  ),
-  errorComponent: () => (
-    <AppShell>
-      <div className="text-center py-32 text-muted-foreground">Something went wrong.</div>
-    </AppShell>
-  ),
+  head: () => ({ meta: [{ title: "Recipe — Heirloom" }] }),
   component: RecipePage,
 });
 
 function RecipePage() {
-  const { recipe } = Route.useLoaderData();
+  const { id } = Route.useParams();
+  const { data: recipe, isPending, error } = useRecipe(id);
+
+  if (isPending) {
+    return (
+      <AppShell>
+        <div className="mx-auto w-full max-w-7xl px-5 pt-12 lg:px-10">
+          <div className="grid grid-cols-1 lg:grid-cols-[420px_1fr] gap-8 lg:gap-16">
+            <div className="aspect-4/5 rounded-3xl bg-muted animate-pulse" />
+            <div className="space-y-4">
+              <div className="h-12 w-3/4 rounded-xl bg-muted animate-pulse" />
+              <div className="h-5 w-1/2 rounded-lg bg-muted animate-pulse" />
+            </div>
+          </div>
+        </div>
+      </AppShell>
+    );
+  }
+
+  if (error || !recipe) {
+    return (
+      <AppShell>
+        <div className="text-center py-32">
+          <p className="text-muted-foreground">
+            {error ? `Couldn't load this recipe: ${error.message}` : "Recipe not found."}
+          </p>
+          <Link
+            to="/library"
+            className="inline-block mt-4 text-sm font-medium underline underline-offset-4"
+          >
+            Back to library
+          </Link>
+        </div>
+      </AppShell>
+    );
+  }
+
+  return <RecipeView recipe={recipe} />;
+}
+
+function RecipeView({ recipe }: { recipe: Recipe }) {
+  useEffect(() => {
+    document.title = `${recipe.title} — Heirloom`;
+  }, [recipe.title]);
+
   const [servings, setServings] = useState(recipe.baseServings);
 
   const [notes, setNotes] = useState<NoteEntry[]>(() =>
@@ -82,13 +104,7 @@ function RecipePage() {
           {/* Sticky sidebar */}
           <aside className="lg:sticky lg:top-24 lg:self-start space-y-6">
             <div className="aspect-4/5 rounded-3xl overflow-hidden ring-1 ring-line bg-muted">
-              <img
-                src={recipe.image}
-                alt={recipe.title}
-                width={1000}
-                height={1250}
-                className="size-full object-cover"
-              />
+              <RecipeImage src={recipe.image} alt={recipe.title} loading="eager" />
             </div>
 
             <div>
@@ -195,7 +211,9 @@ function RecipePage() {
           {/* Content */}
           <article className="max-w-[64ch]">
             <p className="text-[11px] uppercase tracking-[0.25em] text-accent mb-3">
-              {recipe.source} · {recipe.time} · cooked {recipe.cookedTimes}×
+              {[recipe.source, recipe.time, `cooked ${recipe.cookedTimes}×`]
+                .filter(Boolean)
+                .join(" · ")}
             </p>
             <h1 className="font-display text-4xl lg:text-6xl font-medium leading-[1.05] tracking-tight mb-5 text-balance">
               {recipe.title}

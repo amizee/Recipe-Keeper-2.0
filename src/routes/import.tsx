@@ -1,11 +1,13 @@
 // src/routes/import.tsx
 import { useMemo, useState, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft, Loader2, Plus, Trash2, WandSparkles } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { recipeKeys } from "@/lib/recipes";
 import { supabase } from "@/lib/supabase/client";
 import {
   createEmptyIngredient,
@@ -34,14 +36,15 @@ function ImportPage() {
   const [isImporting, setIsImporting] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
+  const [savedRecipeId, setSavedRecipeId] = useState<string | null>(null);
+  const queryClient = useQueryClient();
   const [draft, setDraft] = useState<ImportDraft | null>(null);
 
   const warnings = useMemo(() => draft?.warnings ?? [], [draft]);
 
   const importFromUrl = async () => {
     setError(null);
-    setSuccess(null);
+    setSavedRecipeId(null);
 
     let parsedUrl: URL;
     try {
@@ -98,7 +101,7 @@ function ImportPage() {
     if (!draft) return;
 
     setError(null);
-    setSuccess(null);
+    setSavedRecipeId(null);
 
     if (!draft.title.trim()) {
       setError("Recipe title is required.");
@@ -187,7 +190,8 @@ function ImportPage() {
         throw stepsInsertError;
       }
 
-      setSuccess(`Recipe saved as '${recipeId}'.`);
+      await queryClient.invalidateQueries({ queryKey: recipeKeys.root });
+      setSavedRecipeId(recipeId);
       setDraft({ ...EMPTY_IMPORT_DRAFT, sourceUrl: draft.sourceUrl });
     } catch (err) {
       const message = err instanceof Error ? err.message : "Save failed.";
@@ -259,9 +263,16 @@ function ImportPage() {
           </p>
         )}
 
-        {success && (
+        {savedRecipeId && (
           <p className="mb-6 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
-            {success}
+            Recipe saved.{" "}
+            <Link
+              to="/recipe/$id"
+              params={{ id: savedRecipeId }}
+              className="font-medium underline underline-offset-4"
+            >
+              View it
+            </Link>
           </p>
         )}
 
