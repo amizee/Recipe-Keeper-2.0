@@ -1,6 +1,7 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { Home, BookOpen, Plus, ScanLine, Camera } from "lucide-react";
 import type { ReactNode } from "react";
+import { AccountMenu } from "@/components/account-menu";
 
 type NavItem = {
   to: "/" | "/library" | "/import" | "/journal";
@@ -52,12 +53,15 @@ export function AppShell({ children }: { children: ReactNode }) {
               );
             })}
           </nav>
-          <Link
-            to="/import"
-            className="h-9 px-4 bg-accent text-accent-foreground rounded-full text-sm font-medium flex items-center gap-2 hover:opacity-90 transition-opacity"
-          >
-            <Plus className="size-4" /> Import recipe
-          </Link>
+          <div className="flex items-center gap-2">
+            <Link
+              to="/import"
+              className="h-9 px-4 bg-accent text-accent-foreground rounded-full text-sm font-medium flex items-center gap-2 hover:opacity-90 transition-opacity"
+            >
+              <Plus className="size-4" /> Import recipe
+            </Link>
+            <AccountMenu className="size-9 grid place-items-center rounded-full text-muted-foreground hover:text-ink hover:bg-muted transition-colors" />
+          </div>
         </div>
       </header>
 
@@ -93,6 +97,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </Link>
           );
         })}
+        <AccountMenu className="size-11 grid place-items-center rounded-full text-bone/60" />
       </nav>
     </div>
   );
