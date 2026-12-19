@@ -32,6 +32,33 @@ const CORS_HEADERS = {
 
 const MAX_HTML_BYTES = 1_500_000;
 
+/** An error whose message is safe to show the user, with the HTTP status to answer with. */
+class ImportError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+/** A message the user can act on, for a status the recipe site answered with. */
+function describeRemoteStatus(status: number) {
+  if (status === 401 || status === 403) {
+    return "This website blocks automatic imports, so the recipe can't be fetched. Try another site, or add the recipe by hand.";
+  }
+  if (status === 404 || status === 410) {
+    return "That page wasn't found on the website. Check the URL and try again.";
+  }
+  if (status === 429) {
+    return "The website is limiting requests right now. Wait a minute and try again.";
+  }
+  if (status >= 500) {
+    return `The website had an error (HTTP ${status}). Try again later.`;
+  }
+  return `The website refused the request (HTTP ${status}).`;
+}
+
 serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: CORS_HEADERS });
@@ -42,7 +69,9 @@ serve(async (req: Request) => {
   }
 
   try {
-    const body = await req.json();
+    const body = await req.json().catch(() => {
+      throw new ImportError("Request body must be JSON.", 400);
+    });
     const rawUrl = String(body?.url ?? "").trim();
     if (!rawUrl) {
       return json({ error: "URL is required." }, 400);
@@ -55,8 +84,11 @@ serve(async (req: Request) => {
 
     return json(parsed, 200);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unexpected failure";
-    return json({ error: message }, 400);
+    if (error instanceof ImportError) {
+      return json({ error: error.message }, error.status);
+    }
+    console.error("import-recipe-url failed:", error);
+    return json({ error: "Something went wrong while importing this recipe." }, 500);
   }
 });
 
@@ -75,11 +107,11 @@ function validateHttpUrl(input: string) {
   try {
     url = new URL(input);
   } catch {
-    throw new Error("Invalid URL format.");
+    throw new ImportError("Invalid URL format.", 400);
   }
 
   if (url.protocol !== "http:" && url.protocol !== "https:") {
-    throw new Error("Only http and https URLs are supported.");
+    throw new ImportError("Only http and https URLs are supported.", 400);
   }
 
   return url.toString();
@@ -90,33 +122,43 @@ async function fetchRecipeHtml(url: string) {
   const timeout = setTimeout(() => controller.abort(), 10_000);
 
   try {
-    const response = await fetch(url, {
-      method: "GET",
-      redirect: "follow",
-      signal: controller.signal,
-      headers: {
-        "User-Agent": "Mozilla/5.0 (compatible; HeirloomImporter/1.0; +https://supabase.com)",
-        Accept: "text/html,application/xhtml+xml",
-      },
-    });
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        method: "GET",
+        redirect: "follow",
+        signal: controller.signal,
+        headers: {
+          "User-Agent": "Mozilla/5.0 (compatible; HeirloomImporter/1.0; +https://supabase.com)",
+          Accept: "text/html,application/xhtml+xml",
+        },
+      });
+    } catch (error) {
+      if (controller.signal.aborted) {
+        throw new ImportError("The website took too long to respond. Try again later.", 504);
+      }
+      console.error("Fetching recipe page failed:", error);
+      throw new ImportError("Couldn't reach that website. Check the URL and try again.", 502);
+    }
 
+    // 502: the request was fine, the recipe site is what failed.
     if (!response.ok) {
-      throw new Error(`Remote site returned HTTP ${response.status}.`);
+      throw new ImportError(describeRemoteStatus(response.status), 502);
     }
 
     const contentType = response.headers.get("content-type") || "";
     if (!contentType.includes("text/html")) {
-      throw new Error("URL did not return an HTML document.");
+      throw new ImportError("That link isn't a web page, so there's no recipe to import.", 422);
     }
 
     const contentLength = Number.parseInt(response.headers.get("content-length") || "0", 10);
     if (Number.isFinite(contentLength) && contentLength > MAX_HTML_BYTES) {
-      throw new Error("Document is too large to import.");
+      throw new ImportError("That page is too large to import.", 422);
     }
 
     const html = await response.text();
     if (new TextEncoder().encode(html).byteLength > MAX_HTML_BYTES) {
-      throw new Error("Document exceeded maximum import size.");
+      throw new ImportError("That page is too large to import.", 422);
     }
 
     return html;

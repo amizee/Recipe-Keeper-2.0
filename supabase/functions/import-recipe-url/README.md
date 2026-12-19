@@ -12,6 +12,12 @@ Supabase Edge Function for deterministic (non-AI) recipe URL parsing.
    - HTML/OpenGraph fallback
 4. Returns an editable draft payload for the app.
 
+## Errors
+
+Errors come back as `{ "error": "<message for the user>" }`: 400 for bad input, 422 when the link isn't
+a usable web page, 502 when the recipe site refused or failed, 504 when it
+timed out.
+
 ## Deploy
 
 Run from project root:

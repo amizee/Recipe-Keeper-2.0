@@ -1,3 +1,6 @@
+import { FunctionsFetchError, FunctionsHttpError } from "@supabase/supabase-js";
+import { capitalizeFirst, categoryKey } from "@/lib/utils";
+
 export type ImportIngredient = {
   name: string;
   qty: string;
@@ -40,12 +43,6 @@ export function createEmptyIngredient(): ImportIngredient {
   return { name: "", qty: "", unit: "" };
 }
 
-/** Trims the text and upper-cases its first character, leaving the rest as-is. */
-export function capitalizeFirst(value: string) {
-  const trimmed = value.trim();
-  return trimmed.charAt(0).toLocaleUpperCase() + trimmed.slice(1);
-}
-
 export function normalizeDraft(input: Partial<ImportDraft> & { sourceUrl: string }): ImportDraft {
   const ingredients = (input.ingredients ?? [])
     .map((item) => ({
@@ -61,30 +58,47 @@ export function normalizeDraft(input: Partial<ImportDraft> & { sourceUrl: string
     sourceUrl: input.sourceUrl,
     extractionMethod: input.extractionMethod ?? "unknown",
     warnings: input.warnings ?? [],
-    title: (input.title ?? "").trim(),
+    title: capitalizeFirst(input.title ?? ""),
     subtitle: (input.subtitle ?? "").trim(),
-    source: (input.source ?? "Imported from URL").trim(),
+    source: capitalizeFirst(input.source ?? "Imported from URL"),
     imageUrl: (input.imageUrl ?? "").trim(),
     time: (input.time ?? "").trim(),
     baseServings: normalizeServings(input.baseServings),
-    category: (input.category ?? "").trim(),
+    category: capitalizeFirst(input.category ?? ""),
     note: (input.note ?? "").trim(),
     ingredients,
     steps,
   };
 }
 
-export function draftToInsertPayload(draft: ImportDraft) {
+/**
+ * The recipe row to save. Title, source and category are capitalised here too,
+ * since the user may have edited them after import.
+ */
+export function draftToInsertPayload(draft: ImportDraft, existingCategories: string[] = []) {
   return {
-    title: draft.title,
+    title: capitalizeFirst(draft.title),
     subtitle: draft.subtitle || null,
-    source: draft.source || null,
+    source: capitalizeFirst(draft.source) || null,
     image_path: draft.imageUrl || null,
     time: draft.time || null,
     base_servings: Math.max(1, Number.parseInt(draft.baseServings, 10) || 4),
-    category: draft.category || null,
+    category: matchCategory(draft.category, existingCategories) || null,
     note: draft.note || null,
   };
+}
+
+/**
+ * The category to save: an existing category's spelling when one differs only in
+ * case ("dessert" → your "Dessert"), else the text with a capital first letter.
+ */
+export function matchCategory(category: string, existingCategories: string[]) {
+  const key = categoryKey(category);
+  if (!key) return "";
+  return (
+    existingCategories.find((existing) => categoryKey(existing) === key) ??
+    capitalizeFirst(category)
+  );
 }
 
 export function slugifyRecipeId(input: string) {
@@ -110,4 +124,21 @@ function normalizeServings(value: string | number | undefined) {
   }
 
   return String(parsed);
+}
+
+/**
+ * supabase-js reports any non-2xx answer as "Edge Function returned a non-2xx
+ * status code"; the function's own explanation is in the response body.
+ */
+export async function describeInvokeError(error: unknown): Promise<string> {
+  if (error instanceof FunctionsHttpError) {
+    const body = await (error.context as Response).json().catch(() => null);
+    if (body && typeof body.error === "string" && body.error) {
+      return body.error;
+    }
+  }
+  if (error instanceof FunctionsFetchError) {
+    return "Couldn't reach the import service. Check your connection, and that the 'import-recipe-url' Edge Function is deployed.";
+  }
+  return "Import failed. Please try again.";
 }

@@ -7,11 +7,12 @@ import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { recipeKeys } from "@/lib/recipes";
+import { recipeKeys, useRecipes } from "@/lib/recipes";
+import { capitalizeFirst } from "@/lib/utils";
 import { supabase } from "@/lib/supabase/client";
 import {
-  capitalizeFirst,
   createEmptyIngredient,
+  describeInvokeError,
   draftToInsertPayload,
   EMPTY_IMPORT_DRAFT,
   normalizeDraft,
@@ -39,6 +40,7 @@ function ImportPage() {
   const [error, setError] = useState<string | null>(null);
   const [savedRecipeId, setSavedRecipeId] = useState<string | null>(null);
   const queryClient = useQueryClient();
+  const { data: savedRecipes = [] } = useRecipes();
   const [draft, setDraft] = useState<ImportDraft | null>(null);
 
   const warnings = useMemo(() => draft?.warnings ?? [], [draft]);
@@ -65,7 +67,7 @@ function ImportPage() {
       });
 
       if (invokeError) {
-        throw invokeError;
+        throw new Error(await describeInvokeError(invokeError));
       }
 
       const normalized = normalizeDraft({
@@ -89,10 +91,7 @@ function ImportPage() {
 
       setDraft(normalized);
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Import failed.";
-      setError(
-        `Import failed: ${message}. Ensure the Supabase Edge Function 'import-recipe-url' is deployed.`,
-      );
+      setError(err instanceof Error ? err.message : "Import failed.");
     } finally {
       setIsImporting(false);
     }
@@ -155,7 +154,10 @@ function ImportPage() {
       const { error: recipeInsertError } = await supabase.from("recipes").insert({
         id: recipeId,
         user_id: user.id,
-        ...draftToInsertPayload(draft),
+        ...draftToInsertPayload(
+          draft,
+          savedRecipes.map((recipe) => recipe.category),
+        ),
         cooked_times: 0,
       });
 
