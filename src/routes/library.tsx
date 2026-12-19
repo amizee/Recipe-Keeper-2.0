@@ -58,7 +58,7 @@ function LibraryPage() {
               type="text"
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="Search by name or ingredient…"
+              placeholder="Search by name or ingredient"
               className="flex-1 min-w-0 h-full bg-transparent border-0 outline-none text-sm text-ink placeholder:text-muted-foreground focus:outline-none focus:ring-0 py-2"
             />
             {q && (

@@ -1,7 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
 import { useRecipes, type RecipeSummary } from "@/lib/recipes";
-import { Camera, ChevronLeft, ChevronRight } from "lucide-react";
+import { useCooks, useDeleteCook, type Capture } from "@/lib/cooks";
+import { Camera, ChevronLeft, ChevronRight, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 
 export const Route = createFileRoute("/journal")({
@@ -14,18 +15,15 @@ export const Route = createFileRoute("/journal")({
   component: JournalPage,
 });
 
-/** A photo and caption from one cook of a recipe. */
-type Capture = { id: string; recipeId: string; image: string; date: string; caption: string };
-
-/**
- * There's no cook log table yet, so there are no captures. Once there is one,
- * load them here (like useRecipes in src/lib/recipes.ts) and the slideshow and
- * gallery below will fill in.
- */
-const captures: Capture[] = [];
-
 function JournalPage() {
   const { data: recipes = [] } = useRecipes();
+  const { data: captures = [], isPending: capturesLoading } = useCooks();
+  const deleteCook = useDeleteCook();
+  const onDelete = (capture: Capture) => {
+    if (window.confirm("Delete this cook and its photo? This can't be undone.")) {
+      deleteCook.mutate(capture);
+    }
+  };
   const recipesById = useMemo(() => new Map(recipes.map((r) => [r.id, r])), [recipes]);
   const getRecipe = (id: string) => recipesById.get(id);
   const totalCooks = recipes.reduce((sum, r) => sum + r.cookedTimes, 0);
@@ -89,7 +87,7 @@ function JournalPage() {
                       <div className="absolute inset-0 bg-linear-to-t from-ink/80 via-ink/10 to-transparent pointer-events-none" />
                       <div className="absolute bottom-0 left-0 right-0 p-6 lg:p-10 text-bone">
                         <p className="text-[10px] uppercase tracking-[0.25em] text-bone/70 mb-2">
-                          {f.date} · cooked {r.cookedTimes}×
+                          {formatDate(f.date)} · cooked {r.cookedTimes}×
                         </p>
                         <h3 className="font-display text-2xl lg:text-4xl font-medium leading-tight max-w-2xl text-balance">
                           {r.title}
@@ -140,7 +138,7 @@ function JournalPage() {
           </section>
         )}
 
-        {captures.length === 0 && (
+        {!capturesLoading && captures.length === 0 && (
           <section className="rounded-3xl border-2 border-dashed border-line bg-muted/50 px-6 py-16 lg:py-24 flex flex-col items-center text-center gap-3">
             <Camera className="size-7 text-muted-foreground" />
             <p className="font-display text-2xl font-medium">No cooks logged yet</p>
@@ -160,13 +158,13 @@ function JournalPage() {
             {/* One layout per breakpoint, so the column count works with server rendering
               (no flash on load). Hidden layouts don't load their lazy images. */}
             <div className="md:hidden">
-              <Masonry columns={2} captures={captures} getRecipe={getRecipe} />
+              <Masonry columns={2} captures={captures} getRecipe={getRecipe} onDelete={onDelete} />
             </div>
             <div className="hidden md:block lg:hidden">
-              <Masonry columns={3} captures={captures} getRecipe={getRecipe} />
+              <Masonry columns={3} captures={captures} getRecipe={getRecipe} onDelete={onDelete} />
             </div>
             <div className="hidden lg:block">
-              <Masonry columns={4} captures={captures} getRecipe={getRecipe} />
+              <Masonry columns={4} captures={captures} getRecipe={getRecipe} onDelete={onDelete} />
             </div>
           </section>
         )}
@@ -184,10 +182,12 @@ function Masonry({
   columns,
   captures,
   getRecipe,
+  onDelete,
 }: {
   columns: number;
   captures: Capture[];
   getRecipe: (id: string) => RecipeSummary | undefined;
+  onDelete: (capture: Capture) => void;
 }) {
   const cols: Capture[][] = Array.from({ length: columns }, () => []);
   const heights = new Array<number>(columns).fill(0);
@@ -203,7 +203,12 @@ function Masonry({
       {cols.map((col, i) => (
         <div key={i} className="flex min-w-0 flex-1 flex-col gap-4 lg:gap-5">
           {col.map((c) => (
-            <CaptureTile key={c.id} capture={c} recipe={getRecipe(c.recipeId)} />
+            <CaptureTile
+              key={c.id}
+              capture={c}
+              recipe={getRecipe(c.recipeId)}
+              onDelete={() => onDelete(c)}
+            />
           ))}
         </div>
       ))}
@@ -211,7 +216,15 @@ function Masonry({
   );
 }
 
-function CaptureTile({ capture: c, recipe }: { capture: Capture; recipe?: RecipeSummary }) {
+function CaptureTile({
+  capture: c,
+  recipe,
+  onDelete,
+}: {
+  capture: Capture;
+  recipe?: RecipeSummary;
+  onDelete: () => void;
+}) {
   const [w, h] = tileRatio(c.id);
 
   const inner = (
@@ -227,7 +240,6 @@ function CaptureTile({ capture: c, recipe }: { capture: Capture; recipe?: Recipe
           className="size-full object-cover transition-transform duration-700 group-hover:scale-[1.05]"
         />
         <div className="absolute inset-x-0 bottom-0 p-3 bg-linear-to-t from-ink/80 to-transparent text-bone opacity-0 group-hover:opacity-100 transition-opacity">
-          <div className="text-[10px] uppercase tracking-wider text-bone/70">{c.date}</div>
           <div className="font-display text-sm leading-tight mt-0.5 line-clamp-2">
             {recipe?.title ?? c.caption}
           </div>
@@ -238,14 +250,24 @@ function CaptureTile({ capture: c, recipe }: { capture: Capture; recipe?: Recipe
           "{c.caption}"
         </span>
         <span className="text-[10px] uppercase tracking-widest text-muted-foreground shrink-0">
-          {c.date}
+          {formatDate(c.date)}
         </span>
       </figcaption>
     </>
   );
 
   return (
-    <figure className="group min-w-0">
+    <figure className="group relative min-w-0">
+      {/* Outside the link, so deleting doesn't open the recipe. Always visible on touch screens. */}
+      <button
+        type="button"
+        onClick={onDelete}
+        aria-label="Delete cook"
+        title="Delete cook"
+        className="absolute top-2 right-2 z-10 size-8 grid place-items-center rounded-full bg-bone/90 text-ink shadow-sm hover:bg-bone hover:text-accent transition lg:opacity-0 lg:group-hover:opacity-100 focus-visible:opacity-100"
+      >
+        <Trash2 className="size-3.5" />
+      </button>
       {recipe ? (
         <Link to="/recipe/$id" params={{ id: recipe.id }} className="block cursor-pointer">
           {inner}
@@ -255,6 +277,12 @@ function CaptureTile({ capture: c, recipe }: { capture: Capture; recipe?: Recipe
       )}
     </figure>
   );
+}
+
+/** "2026-12-19" → "19-12-2026". Rearranges the text, so no time-zone shifts. */
+function formatDate(isoDate: string) {
+  const [year, month, day] = isoDate.split("-");
+  return day && month && year ? `${day}-${month}-${year}` : isoDate;
 }
 
 /** Approximate caption height, as a fraction of column width, for column balancing. */

@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
+import { LogCookDialog } from "@/components/log-cook-dialog";
 import { RecipeImage } from "@/components/recipe-image";
 import { useRecipe, type Ingredient, type Recipe } from "@/lib/recipes";
 import { Minus, Plus, ArrowLeft, Heart, Share2, Check, Plus as PlusIcon, X } from "lucide-react";
@@ -221,6 +222,8 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
                 ))}
               </ul>
             </div>
+
+            <LogCookDialog recipeId={recipe.id} recipeTitle={recipe.title} />
 
             <div className="flex gap-3">
               <button className="flex-1 h-11 rounded-xl bg-card ring-1 ring-line text-sm font-medium flex items-center justify-center gap-2 hover:ring-ink/20 transition">
