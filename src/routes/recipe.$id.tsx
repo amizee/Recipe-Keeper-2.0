@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { LogCookDialog } from "@/components/log-cook-dialog";
 import { RecipeImage } from "@/components/recipe-image";
+import { ShareRecipeMenu } from "@/components/share-recipe-menu";
 import {
   useAddCookNote,
   useCookNotes,
@@ -21,7 +22,7 @@ import {
   type CookNote,
 } from "@/lib/cook-notes";
 import { useRecipe, useSetFavourite, type Ingredient, type Recipe } from "@/lib/recipes";
-import { Minus, Plus, ArrowLeft, Heart, Share2, Check, Plus as PlusIcon, X } from "lucide-react";
+import { Minus, Plus, ArrowLeft, Heart, Check, Plus as PlusIcon, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 // Recipes are private, so they load in the browser once the user's session is known.
@@ -374,9 +375,10 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
                 <Heart className={`size-4 ${recipe.isFavourite ? "fill-current" : ""}`} />
                 {recipe.isFavourite ? "Favourited" : "Favourite"}
               </button>
-              <button className="flex-1 h-11 rounded-xl bg-card ring-1 ring-line text-sm font-medium flex items-center justify-center gap-2 hover:ring-ink/20 transition">
-                <Share2 className="size-4" /> Share
-              </button>
+              <ShareRecipeMenu
+                recipe={recipe}
+                className="w-full h-11 rounded-xl bg-card ring-1 ring-line text-sm font-medium flex items-center justify-center gap-2 hover:ring-ink/20 data-[state=open]:ring-ink/20 transition"
+              />
             </div>
             {setFavourite.error && (
               <p className="-mt-3 text-xs text-red-600">
@@ -388,9 +390,22 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
           {/* Content */}
           <article className="max-w-[64ch]">
             <p className="text-[11px] uppercase tracking-[0.25em] text-accent mb-3">
-              {[recipe.source, recipe.time, `cooked ${recipe.cookedTimes}×`]
-                .filter(Boolean)
-                .join(" · ")}
+              {recipe.source &&
+                (recipe.sourceUrl ? (
+                  <a
+                    href={recipe.sourceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline-offset-4 hover:underline"
+                    title="Open the original recipe"
+                  >
+                    {recipe.source}
+                  </a>
+                ) : (
+                  recipe.source
+                ))}
+              {recipe.source && " · "}
+              {[recipe.time, `cooked ${recipe.cookedTimes}×`].filter(Boolean).join(" · ")}
             </p>
             <h1 className="font-display text-4xl lg:text-6xl font-medium leading-[1.05] tracking-tight mb-5 text-balance">
               {recipe.title}

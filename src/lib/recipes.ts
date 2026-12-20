@@ -12,6 +12,8 @@ export type RecipeSummary = {
   title: string;
   subtitle: string;
   source: string;
+  /** The web page the recipe was imported from, or null if it wasn't saved. */
+  sourceUrl: string | null;
   /** Image URL, or null when the recipe has none. */
   image: string | null;
   time: string;
@@ -29,13 +31,14 @@ export type Recipe = RecipeSummary & {
 };
 
 const SUMMARY_COLUMNS =
-  "id, title, subtitle, source, image_path, time, base_servings, category, note, cooked_times, is_favourite";
+  "id, title, subtitle, source, image_path, time, base_servings, category, note, cooked_times, is_favourite, source_url";
 
 type RecipeRow = {
   id: string;
   title: string;
   subtitle: string | null;
   source: string | null;
+  source_url: string | null;
   image_path: string | null;
   time: string | null;
   base_servings: number;
@@ -51,6 +54,7 @@ function toSummary(row: RecipeRow, ingredientNames: string[]): RecipeSummary {
     title: capitalizeFirst(row.title),
     subtitle: row.subtitle ?? "",
     source: capitalizeFirst(row.source ?? ""),
+    sourceUrl: row.source_url || null,
     image: row.image_path || null,
     time: row.time ?? "",
     baseServings: row.base_servings,

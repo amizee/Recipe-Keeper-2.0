@@ -82,6 +82,7 @@ export function draftToInsertPayload(draft: ImportDraft) {
     title: capitalizeFirst(draft.title),
     subtitle: draft.subtitle || null,
     source: capitalizeFirst(draft.source) || null,
+    source_url: /^https?:\/\//i.test(draft.sourceUrl.trim()) ? draft.sourceUrl.trim() : null,
     image_path: draft.imageUrl || null,
     time: draft.time || null,
     base_servings: Math.max(1, Number.parseInt(draft.baseServings, 10) || 4),
