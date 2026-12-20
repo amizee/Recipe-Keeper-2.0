@@ -1,12 +1,28 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { LogCookDialog } from "@/components/log-cook-dialog";
 import { RecipeImage } from "@/components/recipe-image";
+import {
+  useAddCookNote,
+  useCookNotes,
+  useDeleteCookNote,
+  useUpdateCookNote,
+  type CookNote,
+} from "@/lib/cook-notes";
 import { useRecipe, type Ingredient, type Recipe } from "@/lib/recipes";
 import { Minus, Plus, ArrowLeft, Heart, Share2, Check, Plus as PlusIcon, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
-
-type NoteEntry = { id: string; date: string; text: string };
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 // Recipes are private, so they load in the browser once the user's session is known.
 // The server can't see the session, which is why there's no route loader here.
@@ -84,6 +100,125 @@ function splitNote(note: string | null | undefined): string[] {
   return points.map((point) => point.replace(/\n{3,}/g, "\n\n").trim()).filter(Boolean);
 }
 
+/**
+ * Makes a textarea as tall as its text. CSS max-height caps it, and past that
+ * it scrolls. Re-measures when the text changes and when the box's width
+ * changes, since narrower boxes wrap onto more lines.
+ */
+function useAutoGrow(value: string) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+
+  const fit = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, []);
+
+  useLayoutEffect(fit, [value, fit]);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let width = el.offsetWidth;
+    const observer = new ResizeObserver(() => {
+      if (el.offsetWidth !== width) {
+        width = el.offsetWidth;
+        fit();
+      }
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [fit]);
+
+  return ref;
+}
+
+// Shared look of the note text boxes: grow with the text, then scroll.
+const NOTE_TEXTAREA =
+  "block w-full bg-transparent text-sm text-note-foreground leading-relaxed outline-none resize-none overflow-y-auto scrollbar-note pr-1";
+
+/**
+ * One saved cook note. Edits stay local while typing and are saved when the
+ * box loses focus; emptying it restores the saved text (delete with the X).
+ */
+function CookNoteItem({
+  recipeId,
+  note,
+  onDelete,
+}: {
+  recipeId: string;
+  note: CookNote;
+  onDelete: () => void;
+}) {
+  const [text, setText] = useState(note.text);
+  const textRef = useAutoGrow(text);
+  const updateNote = useUpdateCookNote(recipeId);
+
+  // Show the saved text again when it changes, e.g. after a save or a refetch.
+  useEffect(() => setText(note.text), [note.text]);
+
+  const save = () => {
+    if (!text.trim()) {
+      setText(note.text);
+      return;
+    }
+    if (text.trim() !== note.text) updateNote.mutate({ id: note.id, text });
+  };
+
+  return (
+    <li className="bg-note/60 rounded-xl ring-1 ring-accent/10 p-3">
+      <div className="flex items-center justify-between mb-1.5">
+        <span className="text-[11px] uppercase tracking-widest text-note-foreground/70 font-mono">
+          {note.date}
+          {updateNote.isPending && " · Saving"}
+        </span>
+        <AlertDialog>
+          <AlertDialogTrigger asChild>
+            <button
+              type="button"
+              className="text-note-foreground/50 hover:text-accent transition"
+              aria-label="Delete note"
+            >
+              <X className="size-3.5" />
+            </button>
+          </AlertDialogTrigger>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Delete this note?</AlertDialogTitle>
+              <AlertDialogDescription>
+                Your cook note from {note.date} will be deleted. This can't be undone.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={onDelete}
+                className="bg-accent text-accent-foreground hover:bg-accent/90"
+              >
+                Delete
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </div>
+      <textarea
+        ref={textRef}
+        rows={1}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={save}
+        className={`${NOTE_TEXTAREA} min-h-6 max-h-40`}
+      />
+      {updateNote.error && (
+        <p className="mt-1 text-xs text-red-600">
+          Couldn't save this edit: {updateNote.error.message}
+        </p>
+      )}
+    </li>
+  );
+}
+
 function RecipeView({ recipe }: { recipe: Recipe }) {
   useEffect(() => {
     document.title = `${recipe.title} — Heirloom`;
@@ -91,29 +226,31 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
 
   const [servings, setServings] = useState(recipe.baseServings);
 
-  const [notes, setNotes] = useState<NoteEntry[]>([]);
+  const { data: notes = [], error: notesLoadError } = useCookNotes(recipe.id);
+  const addNoteMutation = useAddCookNote(recipe.id);
+  const deleteNoteMutation = useDeleteCookNote(recipe.id);
   const recipeNotes = useMemo(() => splitNote(recipe.note), [recipe.note]);
   const [draft, setDraft] = useState("");
+  const draftRef = useAutoGrow(draft);
   const [draftDate, setDraftDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [checked, setChecked] = useState<Record<number, boolean>>({});
   const [activeStep, setActiveStep] = useState<number | null>(null);
   const scale = servings / recipe.baseServings;
 
-  const sortedNotes = useMemo(
-    () => [...notes].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0)),
-    [notes],
-  );
-
   const addNote = () => {
-    if (!draft.trim()) return;
-    setNotes((n) => [...n, { id: crypto.randomUUID(), date: draftDate, text: draft.trim() }]);
-    setDraft("");
-    setDraftDate(new Date().toISOString().slice(0, 10));
+    if (!draft.trim() || addNoteMutation.isPending) return;
+    addNoteMutation.mutate(
+      { date: draftDate, text: draft },
+      {
+        onSuccess: () => {
+          setDraft("");
+          setDraftDate(new Date().toISOString().slice(0, 10));
+        },
+      },
+    );
   };
 
-  const removeNote = (id: string) => setNotes((n) => n.filter((x) => x.id !== id));
-  const updateNote = (id: string, text: string) =>
-    setNotes((n) => n.map((x) => (x.id === id ? { ...x, text } : x)));
+  const notesError = notesLoadError ?? addNoteMutation.error ?? deleteNoteMutation.error;
 
   return (
     <AppShell>
@@ -166,7 +303,7 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
                   Cook notes
                 </label>
                 <span className="text-[10px] uppercase tracking-widest text-muted-foreground">
-                  {sortedNotes.length} {sortedNotes.length === 1 ? "entry" : "entries"}
+                  {notes.length} {notes.length === 1 ? "entry" : "entries"}
                 </span>
               </div>
 
@@ -182,43 +319,38 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
                   <button
                     type="button"
                     onClick={addNote}
-                    disabled={!draft.trim()}
+                    disabled={!draft.trim() || addNoteMutation.isPending}
                     className="inline-flex items-center gap-1 text-[11px] uppercase tracking-widest text-accent disabled:opacity-40 hover:underline"
                   >
-                    <PlusIcon className="size-3" /> Add
+                    <PlusIcon className="size-3" /> {addNoteMutation.isPending ? "Adding" : "Add"}
                   </button>
                 </div>
                 <textarea
+                  ref={draftRef}
+                  rows={3}
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
                   placeholder="What changed this cook? Timings, swaps, amounts?"
-                  className="w-full min-h-22.5 bg-transparent text-sm text-note-foreground leading-relaxed outline-none resize-none placeholder:text-note-foreground/40"
+                  className={`${NOTE_TEXTAREA} min-h-22.5 max-h-48 placeholder:text-note-foreground/40`}
                 />
               </div>
 
-              {/* Existing entries, newest first */}
-              <ul className="space-y-3">
-                {sortedNotes.map((n) => (
-                  <li key={n.id} className="bg-note/60 rounded-xl ring-1 ring-accent/10 p-3">
-                    <div className="flex items-center justify-between mb-1.5">
-                      <span className="text-[11px] uppercase tracking-widest text-note-foreground/70 font-mono">
-                        {n.date}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => removeNote(n.id)}
-                        className="text-note-foreground/50 hover:text-accent transition"
-                        aria-label="Delete note"
-                      >
-                        <X className="size-3.5" />
-                      </button>
-                    </div>
-                    <textarea
-                      value={n.text}
-                      onChange={(e) => updateNote(n.id, e.target.value)}
-                      className="w-full min-h-15 bg-transparent text-sm text-note-foreground leading-relaxed outline-none resize-none"
-                    />
-                  </li>
+              {notesError && (
+                <p className="mb-3 text-xs text-red-600">
+                  Couldn't save or load notes: {notesError.message}
+                </p>
+              )}
+
+              {/* Existing entries, newest first. On wide screens the sidebar is
+                  sticky, so the list scrolls on its own instead of outgrowing it. */}
+              <ul className="space-y-3 lg:max-h-[50vh] lg:overflow-y-auto scrollbar-note lg:pr-1.5">
+                {notes.map((n) => (
+                  <CookNoteItem
+                    key={n.id}
+                    recipeId={recipe.id}
+                    note={n}
+                    onDelete={() => deleteNoteMutation.mutate(n.id)}
+                  />
                 ))}
               </ul>
             </div>
