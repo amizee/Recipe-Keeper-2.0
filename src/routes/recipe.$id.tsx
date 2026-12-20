@@ -20,7 +20,7 @@ import {
   useUpdateCookNote,
   type CookNote,
 } from "@/lib/cook-notes";
-import { useRecipe, type Ingredient, type Recipe } from "@/lib/recipes";
+import { useRecipe, useSetFavourite, type Ingredient, type Recipe } from "@/lib/recipes";
 import { Minus, Plus, ArrowLeft, Heart, Share2, Check, Plus as PlusIcon, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
@@ -229,6 +229,7 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
   const { data: notes = [], error: notesLoadError } = useCookNotes(recipe.id);
   const addNoteMutation = useAddCookNote(recipe.id);
   const deleteNoteMutation = useDeleteCookNote(recipe.id);
+  const setFavourite = useSetFavourite();
   const recipeNotes = useMemo(() => splitNote(recipe.note), [recipe.note]);
   const [draft, setDraft] = useState("");
   const draftRef = useAutoGrow(draft);
@@ -358,13 +359,30 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
             <LogCookDialog recipeId={recipe.id} recipeTitle={recipe.title} />
 
             <div className="flex gap-3">
-              <button className="flex-1 h-11 rounded-xl bg-card ring-1 ring-line text-sm font-medium flex items-center justify-center gap-2 hover:ring-ink/20 transition">
-                <Heart className="size-4" /> Save
+              <button
+                type="button"
+                onClick={() =>
+                  setFavourite.mutate({ id: recipe.id, isFavourite: !recipe.isFavourite })
+                }
+                aria-pressed={recipe.isFavourite}
+                className={`flex-1 h-11 rounded-xl bg-card ring-1 text-sm font-medium flex items-center justify-center gap-2 transition ${
+                  recipe.isFavourite
+                    ? "ring-accent/40 text-accent hover:ring-accent/60"
+                    : "ring-line hover:ring-ink/20"
+                }`}
+              >
+                <Heart className={`size-4 ${recipe.isFavourite ? "fill-current" : ""}`} />
+                {recipe.isFavourite ? "Favourited" : "Favourite"}
               </button>
               <button className="flex-1 h-11 rounded-xl bg-card ring-1 ring-line text-sm font-medium flex items-center justify-center gap-2 hover:ring-ink/20 transition">
                 <Share2 className="size-4" /> Share
               </button>
             </div>
+            {setFavourite.error && (
+              <p className="-mt-3 text-xs text-red-600">
+                Couldn't update favourite: {setFavourite.error.message}
+              </p>
+            )}
           </aside>
 
           {/* Content */}

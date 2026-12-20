@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabase/client";
 import { toRecipeCategory, type RecipeCategory } from "@/lib/categories";
@@ -19,6 +19,7 @@ export type RecipeSummary = {
   category: RecipeCategory;
   note: string;
   cookedTimes: number;
+  isFavourite: boolean;
   ingredientNames: string[];
 };
 
@@ -28,7 +29,7 @@ export type Recipe = RecipeSummary & {
 };
 
 const SUMMARY_COLUMNS =
-  "id, title, subtitle, source, image_path, time, base_servings, category, note, cooked_times";
+  "id, title, subtitle, source, image_path, time, base_servings, category, note, cooked_times, is_favourite";
 
 type RecipeRow = {
   id: string;
@@ -41,6 +42,7 @@ type RecipeRow = {
   category: string | null;
   note: string | null;
   cooked_times: number;
+  is_favourite: boolean;
 };
 
 function toSummary(row: RecipeRow, ingredientNames: string[]): RecipeSummary {
@@ -55,6 +57,7 @@ function toSummary(row: RecipeRow, ingredientNames: string[]): RecipeSummary {
     category: toRecipeCategory(row.category),
     note: row.note ?? "",
     cookedTimes: row.cooked_times,
+    isFavourite: row.is_favourite,
     ingredientNames,
   };
 }
@@ -136,5 +139,43 @@ export function useRecipe(id: string) {
     queryKey: recipeKeys.detail(user?.id, id),
     queryFn: () => fetchRecipe(id),
     enabled: Boolean(user),
+  });
+}
+
+/**
+ * Marks a recipe as a favourite or not. The heart updates straight away in the
+ * library and on the recipe page; if saving fails, it flips back.
+ */
+export function useSetFavourite() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({ id, isFavourite }: { id: string; isFavourite: boolean }) => {
+      const { error } = await supabase
+        .from("recipes")
+        .update({ is_favourite: isFavourite })
+        .eq("id", id);
+      if (error) throw error;
+    },
+    onMutate: async ({ id, isFavourite }) => {
+      await queryClient.cancelQueries({ queryKey: recipeKeys.root });
+      const previous = queryClient.getQueriesData({ queryKey: recipeKeys.root });
+      // Both the library list and the open recipe live under recipeKeys.root.
+      queryClient.setQueriesData<RecipeSummary[] | Recipe | null>(
+        { queryKey: recipeKeys.root },
+        (old) => {
+          if (!old) return old;
+          if (Array.isArray(old)) {
+            return old.map((recipe) => (recipe.id === id ? { ...recipe, isFavourite } : recipe));
+          }
+          return old.id === id ? { ...old, isFavourite } : old;
+        },
+      );
+      return { previous };
+    },
+    onError: (_error, _variables, context) => {
+      for (const [key, data] of context?.previous ?? []) queryClient.setQueryData(key, data);
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: recipeKeys.root }),
   });
 }

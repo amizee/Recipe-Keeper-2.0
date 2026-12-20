@@ -3,7 +3,7 @@ import { AppShell } from "@/components/app-shell";
 import { RecipeImage } from "@/components/recipe-image";
 import { useRecipes } from "@/lib/recipes";
 import { RECIPE_CATEGORIES } from "@/lib/categories";
-import { Plus, Search } from "lucide-react";
+import { Heart, Plus, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 
 export const Route = createFileRoute("/library")({
@@ -16,18 +16,21 @@ export const Route = createFileRoute("/library")({
   component: LibraryPage,
 });
 
+// The filter for favourite recipes, shown alongside the categories.
+const FAVOURITES = "Favourites";
+
 function LibraryPage() {
   const { data: recipes = [], isPending, error } = useRecipes();
   const [q, setQ] = useState("");
   const [cat, setCat] = useState("All");
 
-  // The fixed categories, in meal order, so the filters never change.
-  const categories = ["All", ...RECIPE_CATEGORIES];
+  // Favourites, then the fixed categories in meal order, so the filters never change.
+  const categories = ["All", FAVOURITES, ...RECIPE_CATEGORIES];
 
   const filtered = useMemo(() => {
     const query = q.trim().toLowerCase();
     return recipes.filter((r) => {
-      const okCat = cat === "All" || r.category === cat;
+      const okCat = cat === "All" || (cat === FAVOURITES ? r.isFavourite : r.category === cat);
       const okQ =
         !query ||
         r.title.toLowerCase().includes(query) ||
@@ -76,7 +79,13 @@ function LibraryPage() {
                     : "bg-card ring-1 ring-line text-muted-foreground hover:text-ink"
                 }`}
               >
-                {c}
+                {c === FAVOURITES ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Heart className={`size-3.5 ${cat === c ? "fill-current" : ""}`} /> {c}
+                  </span>
+                ) : (
+                  c
+                )}
               </button>
             ))}
           </div>
@@ -85,7 +94,16 @@ function LibraryPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 lg:gap-8">
           {filtered.map((r) => (
             <Link key={r.id} to="/recipe/$id" params={{ id: r.id }} className="group block">
-              <div className="aspect-4/3 rounded-2xl overflow-hidden bg-muted ring-1 ring-line mb-4">
+              <div className="relative aspect-4/3 rounded-2xl overflow-hidden bg-muted ring-1 ring-line mb-4">
+                {r.isFavourite && (
+                  <span
+                    className="absolute top-3 right-3 z-10 grid place-items-center size-8 rounded-full bg-card/90 text-accent ring-1 ring-line backdrop-blur"
+                    aria-label="Favourite"
+                    title="Favourite"
+                  >
+                    <Heart className="size-4 fill-current" />
+                  </span>
+                )}
                 <RecipeImage
                   src={r.image}
                   alt={r.title}
@@ -134,7 +152,7 @@ function LibraryPage() {
 
         {recipes.length > 0 && filtered.length === 0 && (
           <div className="text-center py-24 text-muted-foreground text-sm">
-            No recipes match. Try a different search.
+            No recipes match. Try a different search or filter.
           </div>
         )}
       </div>
