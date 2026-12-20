@@ -1,5 +1,6 @@
 import { FunctionsFetchError, FunctionsHttpError } from "@supabase/supabase-js";
-import { capitalizeFirst, categoryKey } from "@/lib/utils";
+import { toRecipeCategory, type RecipeCategory } from "@/lib/categories";
+import { capitalizeFirst } from "@/lib/utils";
 
 export type ImportIngredient = {
   name: string;
@@ -17,7 +18,7 @@ export type ImportDraft = {
   imageUrl: string;
   time: string;
   baseServings: string;
-  category: string;
+  category: RecipeCategory;
   note: string;
   ingredients: ImportIngredient[];
   steps: string[];
@@ -33,7 +34,7 @@ export const EMPTY_IMPORT_DRAFT: ImportDraft = {
   imageUrl: "",
   time: "",
   baseServings: "4",
-  category: "",
+  category: "Other",
   note: "",
   ingredients: [],
   steps: [],
@@ -64,7 +65,8 @@ export function normalizeDraft(input: Partial<ImportDraft> & { sourceUrl: string
     imageUrl: (input.imageUrl ?? "").trim(),
     time: (input.time ?? "").trim(),
     baseServings: normalizeServings(input.baseServings),
-    category: capitalizeFirst(input.category ?? ""),
+    // A category the site gave, mapped to one of ours; "Other" when there was none.
+    category: toRecipeCategory(input.category),
     note: (input.note ?? "").trim(),
     ingredients,
     steps,
@@ -72,10 +74,10 @@ export function normalizeDraft(input: Partial<ImportDraft> & { sourceUrl: string
 }
 
 /**
- * The recipe row to save. Title, source and category are capitalised here too,
- * since the user may have edited them after import.
+ * The recipe row to save. Title and source are capitalised here too, since the
+ * user may have edited them after import.
  */
-export function draftToInsertPayload(draft: ImportDraft, existingCategories: string[] = []) {
+export function draftToInsertPayload(draft: ImportDraft) {
   return {
     title: capitalizeFirst(draft.title),
     subtitle: draft.subtitle || null,
@@ -83,22 +85,9 @@ export function draftToInsertPayload(draft: ImportDraft, existingCategories: str
     image_path: draft.imageUrl || null,
     time: draft.time || null,
     base_servings: Math.max(1, Number.parseInt(draft.baseServings, 10) || 4),
-    category: matchCategory(draft.category, existingCategories) || null,
+    category: toRecipeCategory(draft.category),
     note: draft.note || null,
   };
-}
-
-/**
- * The category to save: an existing category's spelling when one differs only in
- * case ("dessert" → your "Dessert"), else the text with a capital first letter.
- */
-export function matchCategory(category: string, existingCategories: string[]) {
-  const key = categoryKey(category);
-  if (!key) return "";
-  return (
-    existingCategories.find((existing) => categoryKey(existing) === key) ??
-    capitalizeFirst(category)
-  );
 }
 
 export function slugifyRecipeId(input: string) {

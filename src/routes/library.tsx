@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
 import { RecipeImage } from "@/components/recipe-image";
 import { useRecipes } from "@/lib/recipes";
-import { categoryKey } from "@/lib/utils";
+import { RECIPE_CATEGORIES } from "@/lib/categories";
 import { Plus, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 
@@ -21,21 +21,13 @@ function LibraryPage() {
   const [q, setQ] = useState("");
   const [cat, setCat] = useState("All");
 
-  // Categories come from the recipes themselves, e.g. "Side", "Dessert". Names
-  // that differ only in case ("dessert", "Dessert") are one category.
-  const categories = useMemo(() => {
-    const byKey = new Map<string, string>();
-    for (const { category } of recipes) {
-      const key = categoryKey(category);
-      if (key && !byKey.has(key)) byKey.set(key, category);
-    }
-    return ["All", ...[...byKey.values()].sort((a, b) => a.localeCompare(b))];
-  }, [recipes]);
+  // The fixed categories, in meal order, so the filters never change.
+  const categories = ["All", ...RECIPE_CATEGORIES];
 
   const filtered = useMemo(() => {
     const query = q.trim().toLowerCase();
     return recipes.filter((r) => {
-      const okCat = cat === "All" || categoryKey(r.category) === categoryKey(cat);
+      const okCat = cat === "All" || r.category === cat;
       const okQ =
         !query ||
         r.title.toLowerCase().includes(query) ||

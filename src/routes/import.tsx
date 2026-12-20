@@ -6,8 +6,16 @@ import { ArrowLeft, Loader2, Plus, Trash2, WandSparkles } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { recipeKeys, useRecipes } from "@/lib/recipes";
+import { RECIPE_CATEGORIES, type RecipeCategory } from "@/lib/categories";
+import { recipeKeys } from "@/lib/recipes";
 import { capitalizeFirst } from "@/lib/utils";
 import { supabase } from "@/lib/supabase/client";
 import {
@@ -40,7 +48,6 @@ function ImportPage() {
   const [error, setError] = useState<string | null>(null);
   const [savedRecipeId, setSavedRecipeId] = useState<string | null>(null);
   const queryClient = useQueryClient();
-  const { data: savedRecipes = [] } = useRecipes();
   const [draft, setDraft] = useState<ImportDraft | null>(null);
 
   const warnings = useMemo(() => draft?.warnings ?? [], [draft]);
@@ -154,10 +161,7 @@ function ImportPage() {
       const { error: recipeInsertError } = await supabase.from("recipes").insert({
         id: recipeId,
         user_id: user.id,
-        ...draftToInsertPayload(
-          draft,
-          savedRecipes.map((recipe) => recipe.category),
-        ),
+        ...draftToInsertPayload(draft),
         cooked_times: 0,
       });
 
@@ -334,10 +338,21 @@ function ImportPage() {
                   />
                 </Field>
                 <Field label="Category">
-                  <Input
+                  <Select
                     value={draft.category}
-                    onChange={(event) => updateDraftField("category", event.target.value)}
-                  />
+                    onValueChange={(value) => updateDraftField("category", value as RecipeCategory)}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {RECIPE_CATEGORIES.map((category) => (
+                        <SelectItem key={category} value={category}>
+                          {category}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </Field>
               </div>
 

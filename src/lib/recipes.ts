@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabase/client";
+import { toRecipeCategory, type RecipeCategory } from "@/lib/categories";
 import { capitalizeFirst } from "@/lib/utils";
 
 export type Ingredient = { name: string; qty: number; unit: string };
@@ -15,7 +16,7 @@ export type RecipeSummary = {
   image: string | null;
   time: string;
   baseServings: number;
-  category: string;
+  category: RecipeCategory;
   note: string;
   cookedTimes: number;
   ingredientNames: string[];
@@ -51,7 +52,7 @@ function toSummary(row: RecipeRow, ingredientNames: string[]): RecipeSummary {
     image: row.image_path || null,
     time: row.time ?? "",
     baseServings: row.base_servings,
-    category: capitalizeFirst(row.category ?? ""),
+    category: toRecipeCategory(row.category),
     note: row.note ?? "",
     cookedTimes: row.cooked_times,
     ingredientNames,
