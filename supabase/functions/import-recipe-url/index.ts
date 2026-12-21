@@ -6,6 +6,8 @@ type DraftIngredient = {
   name: string;
   qty: string;
   unit: string;
+  /** The subheading it's listed under, or "" for none. */
+  section: string;
 };
 
 type DraftResponse = {
@@ -205,10 +207,15 @@ function parseFromJsonLd(html: string) {
   }
 
   const recipe = candidates[0];
-  const ingredients = parseIngredientStrings(toStringArray(recipe.recipeIngredient));
+  const title = toSingleString(recipe.name);
+  const ingredientValues = toStringArray(recipe.recipeIngredient);
+  const ingredients = parseIngredientStrings(
+    ingredientValues,
+    findIngredientSections(html, ingredientValues, title),
+  );
 
   return {
-    title: toSingleString(recipe.name),
+    title,
     subtitle: toSingleString(recipe.description),
     source: extractSourceName(
       recipe,
@@ -301,9 +308,11 @@ function parseFromMicrodata(html: string) {
     return null;
   }
 
+  const title =
+    extractMetaContent(html, "property", "og:title") || extractTagContent(html, "title") || "";
+
   return {
-    title:
-      extractMetaContent(html, "property", "og:title") || extractTagContent(html, "title") || "",
+    title,
     subtitle: extractMetaContent(html, "name", "description"),
     source: "Imported from URL",
     imageUrl: extractMetaContent(html, "property", "og:image"),
@@ -311,7 +320,10 @@ function parseFromMicrodata(html: string) {
     baseServings: "4",
     category: "",
     note: "",
-    ingredients: parseIngredientStrings(ingredientValues),
+    ingredients: parseIngredientStrings(
+      ingredientValues,
+      findIngredientSections(html, ingredientValues, title),
+    ),
     steps: stepValues,
     warnings: [],
   };
@@ -370,6 +382,7 @@ function normalizeDraft(
       name: sanitize(item.name),
       qty: sanitize(item.qty),
       unit: sanitize(item.unit),
+      section: sanitize(item.section),
     }))
     .filter((item) => item.name.length > 0);
 
@@ -469,14 +482,96 @@ const UNICODE_FRACTIONS: Record<string, string> = {
   "⅞": "7/8",
 };
 
-function parseIngredientStrings(items: string[]): DraftIngredient[] {
+// A list item's own text, a heading, or a WP Recipe Maker group name (any tag).
+const LIST_TOKEN_PATTERN = new RegExp(
+  [
+    String.raw`<li\b[^>]*>(?<item>(?:(?!<\/?(?:li|h[2-6])\b)[\s\S])*)`,
+    String.raw`<(?<tag>h[2-6])\b[^>]*>(?<heading>[\s\S]*?)<\/\k<tag>>`,
+    String.raw`<(?<groupTag>[a-z]+)\b[^>]*\bwprm-recipe-ingredient-group-name\b[^>]*>(?<group>[\s\S]*?)<\/\k<groupTag>>`,
+  ].join("|"),
+  "gi",
+);
+
+type Heading = { text: string; tag: string };
+
+/**
+ * The subheading each ingredient is listed under on the page, such as "For the
+ * topping". Recipe data leaves these out, so they're read from the page's own list.
+ * Returns [] when there are none, or when the list can't be matched with certainty.
+ */
+function findIngredientSections(html: string, items: string[], title: string): string[] {
+  const wanted = items.map(toMatchKey);
+  if (wanted.length === 0 || wanted.includes("")) return [];
+
+  // Every list item on the page, with the latest heading before it.
+  const listed: { key: string; heading: Heading }[] = [];
+  let heading: Heading = { text: "", tag: "" };
+  const body = html.replace(/<(script|style)\b[\s\S]*?<\/\1>|<!--[\s\S]*?-->/gi, "");
+  for (const { groups } of body.matchAll(LIST_TOKEN_PATTERN)) {
+    if (groups?.item !== undefined) {
+      listed.push({ key: toMatchKey(groups.item), heading });
+    } else {
+      heading = {
+        text: cleanHeading(groups?.heading ?? groups?.group ?? ""),
+        tag: (groups?.tag ?? groups?.groupTag ?? "").toLowerCase(),
+      };
+    }
+  }
+
+  // Find all the ingredients in order, preferring where they sit closest together:
+  // an earlier list elsewhere on the page may mention one of them too.
+  let best: { span: number; headings: Heading[] } | null = null;
+  for (let start = 0; start < listed.length; start++) {
+    if (listed[start].key !== wanted[0]) continue;
+
+    const headings: Heading[] = [];
+    let end = start;
+    for (; end < listed.length && headings.length < wanted.length; end++) {
+      if (listed[end].key === wanted[headings.length]) headings.push(listed[end].heading);
+    }
+    if (headings.length < wanted.length) break;
+    if (!best || end - start < best.span) best = { span: end - start, headings };
+  }
+  if (!best) return [];
+
+  // The first heading may belong to the page rather than the list, such as
+  // "Ingredients" or a "Nutrition" tab. A real subheading uses the same tag as the rest.
+  const first = best.headings[0];
+  const next = best.headings.find((other) => other !== first);
+  const isPageHeading =
+    first.tag !== next?.tag ||
+    /^ingredients\b/i.test(first.text) ||
+    toMatchKey(first.text) === toMatchKey(title);
+  const sections = best.headings.map((h) => (isPageHeading && h === first ? "" : h.text));
+
+  return new Set(sections).size > 1 ? sections : [];
+}
+
+/** Letters and digits only, so checkboxes, brackets and "½" vs "1/2" don't matter. */
+function toMatchKey(value: string) {
+  return sanitize(value)
+    .normalize("NFKD")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]/gu, "");
+}
+
+/** "Graham Cracker Crust¹:" → "Graham Cracker Crust" */
+function cleanHeading(value: string) {
+  return sanitize(value).replace(/[\s:*¹²³⁴-⁹]+$/, "");
+}
+
+/** `sections` holds the subheading of each item, or is empty when there are none. */
+function parseIngredientStrings(items: string[], sections: string[]): DraftIngredient[] {
   return items
-    .map((raw) => normalizeFractionChars(sanitize(raw)))
-    .filter(Boolean)
-    .map((text) => {
+    .map((raw, index) => ({
+      text: normalizeFractionChars(sanitize(raw)),
+      section: sections[index] ?? "",
+    }))
+    .filter(({ text }) => Boolean(text))
+    .map(({ text, section }) => {
       const match = text.match(INGREDIENT_PATTERN);
       if (!match || !match[3]) {
-        return { name: cleanIngredientName(text), qty: "1", unit: "" };
+        return { name: cleanIngredientName(text), qty: "1", unit: "", section };
       }
 
       let rest = match[3];
@@ -489,6 +584,7 @@ function parseIngredientStrings(items: string[]): DraftIngredient[] {
         qty: parseQuantity(match[1]),
         unit: match[2] ? match[2].replace(/\.$/, "") : "",
         name: cleanIngredientName(rest),
+        section,
       };
     });
 }
@@ -759,6 +855,9 @@ const NAMED_ENTITIES: Record<string, string> = {
   frac12: "½",
   frac14: "¼",
   frac34: "¾",
+  sup1: "¹",
+  sup2: "²",
+  sup3: "³",
   lsquo: "‘",
   rsquo: "’",
   ldquo: "“",

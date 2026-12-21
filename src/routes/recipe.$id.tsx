@@ -424,8 +424,17 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
                   {recipe.ingredients.map((ing: Ingredient, i: number) => {
                     const scaled = +(ing.qty * scale).toFixed(2);
                     const isChecked = !!checked[i];
+                    const startsSection =
+                      ing.section && ing.section !== recipe.ingredients[i - 1]?.section;
                     return (
                       <li key={i} className="border-b border-line pb-2.5">
+                        {startsSection && (
+                          <h4
+                            className={`font-display text-base font-medium text-ink mb-4 ${i > 0 ? "pt-5" : ""}`}
+                          >
+                            {ing.section}
+                          </h4>
+                        )}
                         <button
                           type="button"
                           onClick={() => setChecked((c) => ({ ...c, [i]: !c[i] }))}

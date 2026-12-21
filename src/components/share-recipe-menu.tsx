@@ -21,7 +21,10 @@ function recipeToText(recipe: Recipe) {
 
   if (recipe.ingredients.length > 0) {
     lines.push("", "Ingredients");
-    for (const { qty, unit, name } of recipe.ingredients) {
+    let currentSection: string | null = null;
+    for (const { qty, unit, name, section } of recipe.ingredients) {
+      if (section && section !== currentSection) lines.push("", `${section}:`);
+      currentSection = section;
       lines.push(`- ${[+qty.toFixed(2), unit, name].filter(Boolean).join(" ")}`);
     }
   }

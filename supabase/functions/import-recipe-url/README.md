@@ -40,7 +40,7 @@ The function returns:
 - `extractionMethod`
 - `warnings[]`
 - `title`, `subtitle`, `source`, `imageUrl`, `time`, `baseServings`, `category`, `note`
-- `ingredients[]` (`name`, `qty`, `unit`)
+- `ingredients[]` (`name`, `qty`, `unit`, `section`: the subheading it is listed under, or `""`)
 - `steps[]`
 
 ## Notes
