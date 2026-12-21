@@ -139,6 +139,12 @@ function useAutoGrow(value: string) {
 const NOTE_TEXTAREA =
   "block w-full bg-transparent text-sm text-note-foreground leading-relaxed outline-none resize-none overflow-y-auto scrollbar-note pr-1";
 
+/** Today as YYYY-MM-DD in the user's own timezone (the en-CA format). */
+const todayIso = () => new Date().toLocaleDateString("en-CA");
+
+/** Turns a stored YYYY-MM-DD date into DD-MM-YYYY for display. */
+const formatNoteDate = (isoDate: string) => isoDate.split("-").reverse().join("-");
+
 /**
  * One saved cook note. Edits stay local while typing and are saved when the
  * box loses focus; emptying it restores the saved text (delete with the X).
@@ -171,7 +177,7 @@ function CookNoteItem({
     <li className="bg-note/60 rounded-xl ring-1 ring-accent/10 p-3">
       <div className="flex items-center justify-between mb-1.5">
         <span className="text-[11px] uppercase tracking-widest text-note-foreground/70 font-mono">
-          {note.date}
+          {formatNoteDate(note.date)}
           {updateNote.isPending && " · Saving"}
         </span>
         <AlertDialog>
@@ -188,7 +194,8 @@ function CookNoteItem({
             <AlertDialogHeader>
               <AlertDialogTitle>Delete this note?</AlertDialogTitle>
               <AlertDialogDescription>
-                Your cook note from {note.date} will be deleted. This can't be undone.
+                Your cook note from {formatNoteDate(note.date)} will be deleted. This can't be
+                undone.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
@@ -234,22 +241,13 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
   const recipeNotes = useMemo(() => splitNote(recipe.note), [recipe.note]);
   const [draft, setDraft] = useState("");
   const draftRef = useAutoGrow(draft);
-  const [draftDate, setDraftDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [checked, setChecked] = useState<Record<number, boolean>>({});
   const [activeStep, setActiveStep] = useState<number | null>(null);
   const scale = servings / recipe.baseServings;
 
   const addNote = () => {
     if (!draft.trim() || addNoteMutation.isPending) return;
-    addNoteMutation.mutate(
-      { date: draftDate, text: draft },
-      {
-        onSuccess: () => {
-          setDraft("");
-          setDraftDate(new Date().toISOString().slice(0, 10));
-        },
-      },
-    );
+    addNoteMutation.mutate({ date: todayIso(), text: draft }, { onSuccess: () => setDraft("") });
   };
 
   const notesError = notesLoadError ?? addNoteMutation.error ?? deleteNoteMutation.error;
@@ -310,31 +308,31 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
               </div>
 
               {/* New entry composer */}
-              <div className="bg-note rounded-xl ring-1 ring-accent/10 p-3 mb-3">
-                <div className="flex items-center justify-between gap-2 mb-2">
-                  <input
-                    type="date"
-                    value={draftDate}
-                    onChange={(e) => setDraftDate(e.target.value)}
-                    className="bg-transparent text-[11px] uppercase tracking-widest text-note-foreground/70 outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={addNote}
-                    disabled={!draft.trim() || addNoteMutation.isPending}
-                    className="inline-flex items-center gap-1 text-[11px] uppercase tracking-widest text-accent disabled:opacity-40 hover:underline"
-                  >
-                    <PlusIcon className="size-3" /> {addNoteMutation.isPending ? "Adding" : "Add"}
-                  </button>
-                </div>
+              <div className="bg-note rounded-xl ring-1 ring-accent/10 p-3 mb-3 transition focus-within:ring-accent/40">
                 <textarea
                   ref={draftRef}
                   rows={3}
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
+                  aria-label="New cook note"
                   placeholder="What changed this cook? Timings, swaps, amounts?"
-                  className={`${NOTE_TEXTAREA} min-h-22.5 max-h-48 placeholder:text-note-foreground/40`}
+                  className={`${NOTE_TEXTAREA} min-h-18 max-h-48 placeholder:text-note-foreground/40`}
                 />
+                <div className="flex items-center justify-between gap-2 mt-2 pt-2.5 border-t border-accent/10">
+                  <span className="text-[11px] uppercase tracking-widest text-note-foreground/70 font-mono">
+                    Today,{" "}
+                    {new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={addNote}
+                    disabled={!draft.trim() || addNoteMutation.isPending}
+                    className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-accent text-accent-foreground text-xs font-medium transition-opacity hover:opacity-90 disabled:opacity-40"
+                  >
+                    <PlusIcon className="size-3.5" />
+                    {addNoteMutation.isPending ? "Adding" : "Add note"}
+                  </button>
+                </div>
               </div>
 
               {notesError && (
