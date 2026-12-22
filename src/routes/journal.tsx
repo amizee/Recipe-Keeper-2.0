@@ -26,8 +26,10 @@ function JournalPage() {
     }
   };
   const recipesById = useMemo(() => new Map(recipes.map((r) => [r.id, r])), [recipes]);
-  const getRecipe = (id: string) => recipesById.get(id);
-  const totalCooks = recipes.reduce((sum, r) => sum + r.cookedTimes, 0);
+  const getRecipe = (id: string | null) => (id ? recipesById.get(id) : undefined);
+  // Cooks of deleted recipes still count.
+  const totalCooks =
+    recipes.reduce((sum, r) => sum + r.cookedTimes, 0) + captures.filter((c) => !c.recipeId).length;
 
   // Favourites = the cooks the user picked for the slideshow, newest first.
   const favourites = captures.filter((c) => c.featured);
@@ -157,7 +159,7 @@ function JournalPage() {
             <Camera className="size-7 text-muted-foreground" />
             <p className="font-display text-2xl font-medium">No cooks logged yet</p>
             <p className="text-sm text-muted-foreground max-w-sm">
-              Photos and notes from each time you cook a recipe will be collected here.
+              Photos and captions from each time you cook a recipe will be collected here.
             </p>
           </section>
         )}
@@ -199,7 +201,7 @@ function Slide({ capture: f, recipe }: { capture: Capture; recipe?: RecipeSummar
           {recipe && ` · cooked ${recipe.cookedTimes}×`}
         </p>
         <h3 className="font-display text-2xl lg:text-4xl font-medium leading-tight max-w-2xl text-balance">
-          {recipe?.title}
+          {recipe?.title ?? f.recipeTitle}
         </h3>
         {f.caption && (
           <p className="font-display italic text-bone/85 mt-2 text-sm lg:text-base">
@@ -232,7 +234,7 @@ function Masonry({
 }: {
   columns: number;
   captures: Capture[];
-  getRecipe: (id: string) => RecipeSummary | undefined;
+  getRecipe: (id: string | null) => RecipeSummary | undefined;
   onDelete: (capture: Capture) => void;
 }) {
   const cols: Capture[][] = Array.from({ length: columns }, () => []);
@@ -287,7 +289,7 @@ function CaptureTile({
         />
         <div className="absolute inset-x-0 bottom-0 p-3 bg-linear-to-t from-ink/80 to-transparent text-bone opacity-0 group-hover:opacity-100 transition-opacity">
           <div className="font-display text-sm leading-tight mt-0.5 line-clamp-2">
-            {recipe?.title ?? c.caption}
+            {recipe?.title ?? c.recipeTitle ?? c.caption}
           </div>
         </div>
       </div>

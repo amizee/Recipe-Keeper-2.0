@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/lib/auth";
+import { cookNoteKeys } from "@/lib/cook-notes";
 import { recipeKeys } from "@/lib/recipes";
 import { supabase } from "@/lib/supabase/client";
 
@@ -18,7 +19,9 @@ const UPLOADABLE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 /** A photo and caption from one cook of a recipe, as the journal shows it. */
 export type Capture = {
   id: string;
-  recipeId: string;
+  /** Null once the recipe has been deleted; recipeTitle then says what it was. */
+  recipeId: string | null;
+  recipeTitle: string | null;
   image: string;
   date: string;
   caption: string;
@@ -29,7 +32,8 @@ export type Capture = {
 
 type CookRow = {
   id: string;
-  recipe_id: string;
+  recipe_id: string | null;
+  recipe_title: string | null;
   cooked_on: string;
   caption: string | null;
   photo_path: string;
@@ -45,7 +49,7 @@ export const cookKeys = {
 async function fetchCooks(): Promise<Capture[]> {
   const { data, error } = await supabase
     .from("cooks")
-    .select("id, recipe_id, cooked_on, caption, photo_path, is_featured")
+    .select("id, recipe_id, recipe_title, cooked_on, caption, photo_path, is_featured")
     .order("cooked_on", { ascending: false })
     .order("created_at", { ascending: false })
     .returns<CookRow[]>();
@@ -67,6 +71,7 @@ async function fetchCooks(): Promise<Capture[]> {
       {
         id: row.id,
         recipeId: row.recipe_id,
+        recipeTitle: row.recipe_title,
         image,
         date: row.cooked_on,
         caption: row.caption ?? "",
@@ -210,6 +215,28 @@ export function useSetFeaturedCooks() {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: cookKeys.root });
+    },
+  });
+}
+
+/**
+ * Deletes a recipe. The database removes its ingredients, steps and cook notes
+ * with it. Its cooks and their photos stay in the journal.
+ */
+export function useDeleteRecipe() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (recipeId: string) => {
+      const { error } = await supabase.from("recipes").delete().eq("id", recipeId);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: recipeKeys.root });
+      void queryClient.invalidateQueries({ queryKey: cookKeys.root });
+      // A recipe imported again can get the same ID, so don't keep the old notes around.
+      queryClient.removeQueries({ queryKey: cookNoteKeys.root, type: "inactive" });
+      void queryClient.invalidateQueries({ queryKey: cookNoteKeys.root });
     },
   });
 }

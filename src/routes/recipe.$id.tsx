@@ -11,6 +11,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { DeleteRecipeButton } from "@/components/delete-recipe-button";
 import { LogCookDialog } from "@/components/log-cook-dialog";
 import { RecipeImage } from "@/components/recipe-image";
 import { ShareRecipeMenu } from "@/components/share-recipe-menu";
@@ -22,7 +23,7 @@ import {
   type CookNote,
 } from "@/lib/cook-notes";
 import { useRecipe, useSetFavourite, type Ingredient, type Recipe } from "@/lib/recipes";
-import { Minus, Plus, ArrowLeft, Heart, Check, Plus as PlusIcon, X } from "lucide-react";
+import { Minus, Pencil, Plus, ArrowLeft, Heart, Check, Plus as PlusIcon, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 // Recipes are private, so they load in the browser once the user's session is known.
@@ -134,6 +135,10 @@ function useAutoGrow(value: string) {
 
   return ref;
 }
+
+// Shared look of the Edit and Delete buttons.
+const HEADER_ACTION =
+  "inline-flex h-9 items-center gap-1.5 rounded-lg bg-card px-3 text-xs font-medium text-muted-foreground ring-1 ring-line hover:ring-ink/20 transition";
 
 // Shared look of the note text boxes: grow with the text, then scroll.
 const NOTE_TEXTAREA =
@@ -255,12 +260,27 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
   return (
     <AppShell>
       <div className="mx-auto w-full max-w-7xl px-5 pt-4 lg:px-10 lg:pt-8">
-        <Link
-          to="/library"
-          className="inline-flex items-center gap-2 text-xs uppercase tracking-widest text-muted-foreground hover:text-ink mb-6"
-        >
-          <ArrowLeft className="size-3.5" /> Library
-        </Link>
+        <div className="flex items-center justify-between gap-4 mb-6">
+          <Link
+            to="/library"
+            className="inline-flex items-center gap-2 text-xs uppercase tracking-widest text-muted-foreground hover:text-ink"
+          >
+            <ArrowLeft className="size-3.5" /> Library
+          </Link>
+          <div className="flex gap-2">
+            <Link
+              to="/recipe/$id/edit"
+              params={{ id: recipe.id }}
+              className={`${HEADER_ACTION} hover:text-ink`}
+            >
+              <Pencil className="size-3.5" /> Edit
+            </Link>
+            <DeleteRecipeButton
+              recipe={recipe}
+              className={`${HEADER_ACTION} hover:text-red-700 dark:hover:text-red-400`}
+            />
+          </div>
+        </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-[420px_1fr] gap-8 lg:gap-16">
           {/* Sticky sidebar */}

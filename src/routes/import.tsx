@@ -2,9 +2,10 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowLeft, Loader2, Plus, Trash2, WandSparkles } from "lucide-react";
+import { ArrowLeft, Loader2, WandSparkles } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { IngredientEditor } from "@/components/ingredient-editor";
+import { StepsEditor } from "@/components/steps-editor";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -19,12 +20,12 @@ import { RECIPE_CATEGORIES, type RecipeCategory } from "@/lib/categories";
 import { recipeKeys } from "@/lib/recipes";
 import { supabase } from "@/lib/supabase/client";
 import {
+  checkRecipeContent,
   createEmptyIngredient,
   describeInvokeError,
   draftToInsertPayload,
   EMPTY_IMPORT_DRAFT,
   normalizeDraft,
-  rowsToIngredients,
   slugifyRecipeId,
   type ImportDraft,
   type IngredientRow,
@@ -117,24 +118,9 @@ function ImportPage() {
       return;
     }
 
-    const cleanIngredients = rowsToIngredients(draft.ingredients);
-
-    if (cleanIngredients.length === 0) {
-      setError("Add at least one ingredient before saving.");
-      return;
-    }
-
-    const invalidQty = cleanIngredients.find(
-      (ingredient) => !Number.isFinite(Number.parseFloat(ingredient.qtyRaw)),
-    );
-    if (invalidQty) {
-      setError(`Ingredient '${invalidQty.name}' must have a numeric quantity.`);
-      return;
-    }
-
-    const cleanSteps = draft.steps.map((step) => step.trim()).filter((step) => step.length > 0);
-    if (cleanSteps.length === 0) {
-      setError("Add at least one preparation step before saving.");
+    const content = checkRecipeContent(draft.ingredients, draft.steps);
+    if ("error" in content) {
+      setError(content.error);
       return;
     }
 
@@ -166,12 +152,9 @@ function ImportPage() {
       }
 
       const { error: ingredientsInsertError } = await supabase.from("ingredients").insert(
-        cleanIngredients.map((ingredient, index) => ({
+        content.ingredients.map((ingredient, index) => ({
           recipe_id: recipeId,
-          name: ingredient.name,
-          qty: Number.parseFloat(ingredient.qtyRaw),
-          unit: ingredient.unit,
-          section: ingredient.section,
+          ...ingredient,
           sort_order: index,
         })),
       );
@@ -182,10 +165,10 @@ function ImportPage() {
       }
 
       const { error: stepsInsertError } = await supabase.from("steps").insert(
-        cleanSteps.map((content, index) => ({
+        content.steps.map((step, index) => ({
           recipe_id: recipeId,
           step_number: index + 1,
-          content,
+          content: step,
         })),
       );
 
@@ -213,6 +196,10 @@ function ImportPage() {
     setDraft((current) =>
       current ? { ...current, ingredients: update(current.ingredients) } : current,
     );
+  };
+
+  const updateSteps = (update: (steps: string[]) => string[]) => {
+    setDraft((current) => (current ? { ...current, steps: update(current.steps) } : current));
   };
 
   return (
@@ -377,56 +364,7 @@ function ImportPage() {
 
             <IngredientEditor rows={draft.ingredients} onUpdate={updateIngredients} />
 
-            <div className="rounded-2xl bg-card ring-1 ring-line p-5 lg:p-7">
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="font-display text-2xl">Preparation steps</h2>
-                <Button
-                  variant="outline"
-                  onClick={() =>
-                    setDraft((current) =>
-                      current ? { ...current, steps: [...current.steps, ""] } : current,
-                    )
-                  }
-                >
-                  <Plus /> Add step
-                </Button>
-              </div>
-
-              <div className="space-y-3">
-                {draft.steps.map((step, index) => (
-                  <div key={`step-${index}`} className="flex gap-2 items-start">
-                    <span className="mt-2 text-xs uppercase tracking-wider text-muted-foreground w-10 shrink-0">
-                      {index + 1}
-                    </span>
-                    <Textarea
-                      value={step}
-                      onChange={(event) =>
-                        setDraft((current) => {
-                          if (!current) return current;
-                          const next = [...current.steps];
-                          next[index] = event.target.value;
-                          return { ...current, steps: next };
-                        })
-                      }
-                      className="min-h-20"
-                    />
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={() =>
-                        setDraft((current) => {
-                          if (!current) return current;
-                          const next = current.steps.filter((_, i) => i !== index);
-                          return { ...current, steps: next.length > 0 ? next : [""] };
-                        })
-                      }
-                    >
-                      <Trash2 className="text-muted-foreground" />
-                    </Button>
-                  </div>
-                ))}
-              </div>
-            </div>
+            <StepsEditor steps={draft.steps} onUpdate={updateSteps} />
 
             <div className="flex justify-end">
               <Button

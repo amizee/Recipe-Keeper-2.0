@@ -1,9 +1,15 @@
 import { FunctionsFetchError, FunctionsHttpError } from "@supabase/supabase-js";
 import { toRecipeCategory, type RecipeCategory } from "@/lib/categories";
+import type { Ingredient } from "@/lib/recipes";
 import { capitalizeFirst, capitalizeWords } from "@/lib/utils";
 
-/** An ingredient as the import function returns it. */
-type ImportedIngredient = { name?: string; qty?: string | number; unit?: string; section?: string };
+/** An ingredient as the import function returns it, or as saved in a recipe. */
+type ImportedIngredient = {
+  name?: string;
+  qty?: string | number;
+  unit?: string;
+  section?: string | null;
+};
 
 /**
  * A row of the editable ingredient list. A heading covers the ingredients below
@@ -64,7 +70,7 @@ export function createEmptyHeading(): IngredientRow {
 }
 
 /** Lists the ingredients, adding a heading row wherever the section changes. */
-function toIngredientRows(items: ImportedIngredient[]): IngredientRow[] {
+export function toIngredientRows(items: ImportedIngredient[]): IngredientRow[] {
   const rows: IngredientRow[] = [];
   let currentSection = "";
   for (const item of items) {
@@ -92,7 +98,7 @@ function toIngredientRows(items: ImportedIngredient[]): IngredientRow[] {
  * The ingredients to save, each with the heading above it. Rows left blank are
  * skipped, and so are headings with nothing under them.
  */
-export function rowsToIngredients(rows: IngredientRow[]) {
+function rowsToIngredients(rows: IngredientRow[]) {
   const ingredients: { name: string; qtyRaw: string; unit: string; section: string | null }[] = [];
   let section: string | null = null;
   for (const row of rows) {
@@ -104,6 +110,29 @@ export function rowsToIngredients(rows: IngredientRow[]) {
     if (name) ingredients.push({ name, qtyRaw: row.qty.trim(), unit: row.unit.trim(), section });
   }
   return ingredients;
+}
+
+/** The ingredients and steps ready to save, or what the user needs to fix first. */
+export function checkRecipeContent(
+  rows: IngredientRow[],
+  steps: string[],
+): { ingredients: Ingredient[]; steps: string[] } | { error: string } {
+  const ingredients = rowsToIngredients(rows).map(({ qtyRaw, ...ingredient }) => ({
+    ...ingredient,
+    qty: Number.parseFloat(qtyRaw),
+  }));
+  if (ingredients.length === 0) return { error: "Add at least one ingredient before saving." };
+
+  const invalidQty = ingredients.find((ingredient) => !Number.isFinite(ingredient.qty));
+  if (invalidQty) {
+    return { error: `Ingredient '${invalidQty.name}' must have a numeric quantity.` };
+  }
+
+  const cleanSteps = steps.map((step) => step.trim()).filter((step) => step.length > 0);
+  if (cleanSteps.length === 0) {
+    return { error: "Add at least one preparation step before saving." };
+  }
+  return { ingredients, steps: cleanSteps };
 }
 
 export type IngredientGroup = {

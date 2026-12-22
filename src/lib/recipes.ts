@@ -152,6 +152,30 @@ export function useRecipe(id: string) {
   });
 }
 
+/** Saves a recipe's edited description, ingredients and steps, all or nothing. */
+export function useUpdateRecipe() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (recipe: {
+      id: string;
+      subtitle: string;
+      ingredients: Ingredient[];
+      steps: string[];
+    }) => {
+      const { error } = await supabase.rpc("update_recipe_content", {
+        p_recipe_id: recipe.id,
+        p_subtitle: recipe.subtitle,
+        p_ingredients: recipe.ingredients,
+        p_steps: recipe.steps,
+      });
+      if (error) throw error;
+    },
+    // Wait for the refetch, so the recipe page opens with the saved version.
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: recipeKeys.root }),
+  });
+}
+
 /**
  * Marks a recipe as a favourite or not. The heart updates straight away in the
  * library and on the recipe page; if saving fails, it flips back.
