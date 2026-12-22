@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
-import { KitchenScene } from "@/components/kitchen-scene";
+import { CocktailScene } from "@/components/cocktail-scene";
 import { RecipeImage } from "@/components/recipe-image";
 import { useRecipes } from "@/lib/recipes";
 import { Search, Link as LinkIcon, ScanLine, ArrowUpRight, ArrowRight, Camera } from "lucide-react";
@@ -43,7 +43,7 @@ function Home() {
         <section className="relative rounded-3xl overflow-hidden ring-1 ring-line mb-16 lg:mb-24 aspect-3/4 md:aspect-16/10 lg:aspect-21/10 bg-ink">
           {/* Warm glow behind the scene; also the fallback if WebGL is unavailable */}
           <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_70%_45%,oklch(0.42_0.11_45/0.55),transparent_60%)] md:bg-[radial-gradient(ellipse_at_72%_55%,oklch(0.42_0.11_45/0.55),transparent_55%)]" />
-          <KitchenScene className="absolute inset-0" />
+          <CocktailScene className="absolute inset-0" />
           <div className="pointer-events-none absolute inset-0 bg-linear-to-t from-ink via-ink/20 to-transparent md:bg-linear-to-r md:from-ink/90 md:via-ink/35 md:to-transparent" />
 
           {/* Top row: greeting */}
