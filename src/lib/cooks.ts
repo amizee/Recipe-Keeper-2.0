@@ -23,6 +23,8 @@ export type Capture = {
   date: string;
   caption: string;
   photoPath: string;
+  /** Chosen by the user to appear in the journal's slideshow. */
+  featured: boolean;
 };
 
 type CookRow = {
@@ -31,6 +33,7 @@ type CookRow = {
   cooked_on: string;
   caption: string | null;
   photo_path: string;
+  is_featured: boolean;
 };
 
 export const cookKeys = {
@@ -42,7 +45,7 @@ export const cookKeys = {
 async function fetchCooks(): Promise<Capture[]> {
   const { data, error } = await supabase
     .from("cooks")
-    .select("id, recipe_id, cooked_on, caption, photo_path")
+    .select("id, recipe_id, cooked_on, caption, photo_path, is_featured")
     .order("cooked_on", { ascending: false })
     .order("created_at", { ascending: false })
     .returns<CookRow[]>();
@@ -68,6 +71,7 @@ async function fetchCooks(): Promise<Capture[]> {
         date: row.cooked_on,
         caption: row.caption ?? "",
         photoPath: row.photo_path,
+        featured: row.is_featured,
       },
     ];
   });
@@ -191,6 +195,21 @@ export function useDeleteCook() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: cookKeys.root });
       void queryClient.invalidateQueries({ queryKey: recipeKeys.root });
+    },
+  });
+}
+
+/** Saves which cooks appear in the journal's slideshow: exactly the given ones. */
+export function useSetFeaturedCooks() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (cookIds: string[]) => {
+      const { error } = await supabase.rpc("set_featured_cooks", { p_cook_ids: cookIds });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: cookKeys.root });
     },
   });
 }
