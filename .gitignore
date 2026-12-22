@@ -44,3 +44,6 @@ package-lock.json
 # Editor settings in subfolders
 **/.vscode/*
 !/.vscode/extensions.json
+
+.vercel
+.env*

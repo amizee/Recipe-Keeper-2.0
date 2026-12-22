@@ -4,7 +4,13 @@ import { supabase } from "@/lib/supabase/client";
 import { toRecipeCategory, type RecipeCategory } from "@/lib/categories";
 import { capitalizeFirst } from "@/lib/utils";
 
-export type Ingredient = { name: string; qty: number; unit: string };
+export type Ingredient = {
+  name: string;
+  qty: number;
+  unit: string;
+  /** The subheading it's listed under, such as "For the topping". */
+  section: string | null;
+};
 
 /** A recipe as shown in lists: enough to render a card and search by ingredient. */
 export type RecipeSummary = {
@@ -88,7 +94,7 @@ async function fetchRecipe(id: string): Promise<Recipe | null> {
   const { data, error } = await supabase
     .from("recipes")
     .select(
-      `${SUMMARY_COLUMNS}, ingredients(name, qty, unit, sort_order), steps(step_number, content)`,
+      `${SUMMARY_COLUMNS}, ingredients(name, qty, unit, section, sort_order), steps(step_number, content)`,
     )
     .eq("id", id)
     .returns<
@@ -103,7 +109,7 @@ async function fetchRecipe(id: string): Promise<Recipe | null> {
 
   const ingredients = [...data.ingredients]
     .sort((a, b) => a.sort_order - b.sort_order)
-    .map(({ name, qty, unit }) => ({ name, qty: Number(qty), unit }));
+    .map(({ name, qty, unit, section }) => ({ name, qty: Number(qty), unit, section }));
   const steps = [...data.steps]
     .sort((a, b) => a.step_number - b.step_number)
     .map((step) => step.content);

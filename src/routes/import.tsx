@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft, Loader2, Plus, Trash2, WandSparkles } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
+import { IngredientEditor } from "@/components/ingredient-editor";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -16,7 +17,6 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { RECIPE_CATEGORIES, type RecipeCategory } from "@/lib/categories";
 import { recipeKeys } from "@/lib/recipes";
-import { capitalizeFirst } from "@/lib/utils";
 import { supabase } from "@/lib/supabase/client";
 import {
   createEmptyIngredient,
@@ -24,8 +24,10 @@ import {
   draftToInsertPayload,
   EMPTY_IMPORT_DRAFT,
   normalizeDraft,
+  rowsToIngredients,
   slugifyRecipeId,
   type ImportDraft,
+  type IngredientRow,
 } from "@/lib/recipe-import";
 
 export const Route = createFileRoute("/import")({
@@ -115,13 +117,7 @@ function ImportPage() {
       return;
     }
 
-    const cleanIngredients = draft.ingredients
-      .map((ingredient) => ({
-        name: capitalizeFirst(ingredient.name),
-        qtyRaw: ingredient.qty.trim(),
-        unit: ingredient.unit.trim(),
-      }))
-      .filter((ingredient) => ingredient.name.length > 0);
+    const cleanIngredients = rowsToIngredients(draft.ingredients);
 
     if (cleanIngredients.length === 0) {
       setError("Add at least one ingredient before saving.");
@@ -175,6 +171,7 @@ function ImportPage() {
           name: ingredient.name,
           qty: Number.parseFloat(ingredient.qtyRaw),
           unit: ingredient.unit,
+          section: ingredient.section,
           sort_order: index,
         })),
       );
@@ -210,6 +207,12 @@ function ImportPage() {
 
   const updateDraftField = <K extends keyof ImportDraft>(key: K, value: ImportDraft[K]) => {
     setDraft((current) => (current ? { ...current, [key]: value } : current));
+  };
+
+  const updateIngredients = (update: (rows: IngredientRow[]) => IngredientRow[]) => {
+    setDraft((current) =>
+      current ? { ...current, ingredients: update(current.ingredients) } : current,
+    );
   };
 
   return (
@@ -372,90 +375,7 @@ function ImportPage() {
               </Field>
             </div>
 
-            <div className="rounded-2xl bg-card ring-1 ring-line p-5 lg:p-7">
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="font-display text-2xl">Ingredients</h2>
-                <Button
-                  variant="outline"
-                  onClick={() =>
-                    setDraft((current) =>
-                      current
-                        ? {
-                            ...current,
-                            ingredients: [...current.ingredients, createEmptyIngredient()],
-                          }
-                        : current,
-                    )
-                  }
-                >
-                  <Plus /> Add ingredient
-                </Button>
-              </div>
-
-              <div className="space-y-3">
-                {draft.ingredients.map((ingredient, index) => (
-                  <div key={`ingredient-${index}`} className="grid grid-cols-12 gap-2 items-center">
-                    <Input
-                      className="col-span-6"
-                      placeholder="Name"
-                      value={ingredient.name}
-                      onChange={(event) =>
-                        setDraft((current) => {
-                          if (!current) return current;
-                          const next = [...current.ingredients];
-                          next[index] = { ...next[index], name: event.target.value };
-                          return { ...current, ingredients: next };
-                        })
-                      }
-                    />
-                    <Input
-                      className="col-span-2"
-                      placeholder="Qty"
-                      inputMode="decimal"
-                      value={ingredient.qty}
-                      onChange={(event) =>
-                        setDraft((current) => {
-                          if (!current) return current;
-                          const next = [...current.ingredients];
-                          next[index] = { ...next[index], qty: event.target.value };
-                          return { ...current, ingredients: next };
-                        })
-                      }
-                    />
-                    <Input
-                      className="col-span-3"
-                      placeholder="Unit"
-                      value={ingredient.unit}
-                      onChange={(event) =>
-                        setDraft((current) => {
-                          if (!current) return current;
-                          const next = [...current.ingredients];
-                          next[index] = { ...next[index], unit: event.target.value };
-                          return { ...current, ingredients: next };
-                        })
-                      }
-                    />
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="col-span-1"
-                      onClick={() =>
-                        setDraft((current) => {
-                          if (!current) return current;
-                          const next = current.ingredients.filter((_, i) => i !== index);
-                          return {
-                            ...current,
-                            ingredients: next.length > 0 ? next : [createEmptyIngredient()],
-                          };
-                        })
-                      }
-                    >
-                      <Trash2 className="text-muted-foreground" />
-                    </Button>
-                  </div>
-                ))}
-              </div>
-            </div>
+            <IngredientEditor rows={draft.ingredients} onUpdate={updateIngredients} />
 
             <div className="rounded-2xl bg-card ring-1 ring-line p-5 lg:p-7">
               <div className="flex items-center justify-between mb-4">

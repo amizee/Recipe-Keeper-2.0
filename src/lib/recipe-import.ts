@@ -1,12 +1,27 @@
 import { FunctionsFetchError, FunctionsHttpError } from "@supabase/supabase-js";
 import { toRecipeCategory, type RecipeCategory } from "@/lib/categories";
-import { capitalizeFirst } from "@/lib/utils";
+import { capitalizeFirst, capitalizeWords } from "@/lib/utils";
 
-export type ImportIngredient = {
+/** An ingredient as the import function returns it. */
+type ImportedIngredient = { name?: string; qty?: string | number; unit?: string; section?: string };
+
+/**
+ * A row of the editable ingredient list. A heading covers the ingredients below
+ * it, up to the next heading.
+ */
+export type IngredientRow = IngredientItemRow | HeadingRow;
+export type IngredientItemRow = {
+  kind: "ingredient";
+  id: string;
   name: string;
   qty: string;
   unit: string;
 };
+export type HeadingRow = { kind: "heading"; id: string; text: string };
+
+let lastRowId = 0;
+/** Identifies a row while it's being edited, so it can be moved around. Never saved. */
+const nextRowId = () => `row-${++lastRowId}`;
 
 export type ImportDraft = {
   sourceUrl: string;
@@ -20,7 +35,7 @@ export type ImportDraft = {
   baseServings: string;
   category: RecipeCategory;
   note: string;
-  ingredients: ImportIngredient[];
+  ingredients: IngredientRow[];
   steps: string[];
 };
 
@@ -40,18 +55,103 @@ export const EMPTY_IMPORT_DRAFT: ImportDraft = {
   steps: [],
 };
 
-export function createEmptyIngredient(): ImportIngredient {
-  return { name: "", qty: "", unit: "" };
+export function createEmptyIngredient(): IngredientRow {
+  return { kind: "ingredient", id: nextRowId(), name: "", qty: "", unit: "" };
 }
 
-export function normalizeDraft(input: Partial<ImportDraft> & { sourceUrl: string }): ImportDraft {
-  const ingredients = (input.ingredients ?? [])
-    .map((item) => ({
-      name: capitalizeFirst(item.name ?? ""),
+export function createEmptyHeading(): IngredientRow {
+  return { kind: "heading", id: nextRowId(), text: "" };
+}
+
+/** Lists the ingredients, adding a heading row wherever the section changes. */
+function toIngredientRows(items: ImportedIngredient[]): IngredientRow[] {
+  const rows: IngredientRow[] = [];
+  let currentSection = "";
+  for (const item of items) {
+    const name = capitalizeFirst(item.name ?? "");
+    if (!name) continue;
+
+    const section = capitalizeWords(item.section ?? "");
+    if (section && section !== currentSection) {
+      rows.push({ kind: "heading", id: nextRowId(), text: section });
+    }
+    currentSection = section;
+
+    rows.push({
+      kind: "ingredient",
+      id: nextRowId(),
+      name,
       qty: (item.qty ?? "").toString().trim(),
       unit: (item.unit ?? "").trim(),
-    }))
-    .filter((item) => item.name.length > 0);
+    });
+  }
+  return rows;
+}
+
+/**
+ * The ingredients to save, each with the heading above it. Rows left blank are
+ * skipped, and so are headings with nothing under them.
+ */
+export function rowsToIngredients(rows: IngredientRow[]) {
+  const ingredients: { name: string; qtyRaw: string; unit: string; section: string | null }[] = [];
+  let section: string | null = null;
+  for (const row of rows) {
+    if (row.kind === "heading") {
+      section = capitalizeWords(row.text) || section;
+      continue;
+    }
+    const name = capitalizeFirst(row.name);
+    if (name) ingredients.push({ name, qtyRaw: row.qty.trim(), unit: row.unit.trim(), section });
+  }
+  return ingredients;
+}
+
+export type IngredientGroup = {
+  /** Null for ingredients above the first heading. */
+  heading: HeadingRow | null;
+  items: { row: IngredientItemRow; index: number }[];
+  /** Where the group's rows begin in the full list, and the position just after them. */
+  start: number;
+  end: number;
+};
+
+/** Splits the ingredient list at its headings, so each part can be shown as a box. */
+export function groupIngredientRows(rows: IngredientRow[]): IngredientGroup[] {
+  const groups: IngredientGroup[] = [];
+  rows.forEach((row, index) => {
+    if (row.kind === "heading") {
+      groups.push({ heading: row, items: [], start: index, end: index + 1 });
+      return;
+    }
+    if (groups.length === 0) groups.push({ heading: null, items: [], start: index, end: index });
+    const group = groups[groups.length - 1];
+    group.items.push({ row, index });
+    group.end = index + 1;
+  });
+  return groups;
+}
+
+/** Moves the rows from `start` up to `end` so they come before the row now at `to`. */
+export function moveIngredientRows(
+  rows: IngredientRow[],
+  start: number,
+  end: number,
+  to: number,
+): IngredientRow[] {
+  if (to >= start && to <= end) return rows;
+  const moved = rows.slice(start, end);
+  return to < start
+    ? [...rows.slice(0, to), ...moved, ...rows.slice(to, start), ...rows.slice(end)]
+    : [...rows.slice(0, start), ...rows.slice(end, to), ...moved, ...rows.slice(to)];
+}
+
+export function normalizeDraft(
+  input: Partial<Omit<ImportDraft, "ingredients">> & {
+    sourceUrl: string;
+    ingredients?: ImportedIngredient[];
+  },
+): ImportDraft {
+  const ingredients = toIngredientRows(input.ingredients ?? []);
 
   const steps = (input.steps ?? []).map((step) => step.trim()).filter((step) => step.length > 0);
 
