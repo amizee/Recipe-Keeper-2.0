@@ -2,10 +2,9 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
 import { CocktailScene } from "@/components/cocktail-scene";
 import { RecipeImage } from "@/components/recipe-image";
+import { useCooks } from "@/lib/cooks";
 import { useRecipes } from "@/lib/recipes";
-import { Search, Link as LinkIcon, ScanLine, ArrowUpRight, ArrowRight, Camera } from "lucide-react";
-
-import { supabase } from "../lib/supabase/client.ts";
+import { Search, Link as LinkIcon, ArrowUpRight, ArrowRight, Camera } from "lucide-react";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -23,18 +22,18 @@ export const Route = createFileRoute("/")({
       },
     ],
   }),
-  // loader: async () => {
-  //   const { data: instruments } = await supabase.from("instruments").select();
-  //   return { instruments };
-  // },
   component: Home,
 });
 
 function Home() {
   const { data: recipes = [], isPending } = useRecipes();
   const saved = recipes.slice(0, 3);
-  const totalCooks = recipes.reduce((sum, r) => sum + r.cookedTimes, 0);
-  // const { instruments } = Route.useLoaderData();
+  const { data: cooks = [], isPending: cooksPending } = useCooks();
+  const recentCooks = cooks.slice(0, 4);
+  const recipesById = new Map(recipes.map((r) => [r.id, r]));
+  // Cooks of deleted recipes still count.
+  const totalCooks =
+    recipes.reduce((sum, r) => sum + r.cookedTimes, 0) + cooks.filter((c) => !c.recipeId).length;
 
   return (
     <AppShell>
@@ -78,35 +77,32 @@ function Home() {
 
         {/* ────────────────  01 — START A RECIPE  ──────────────── */}
         <section className="mb-20 lg:mb-28">
-          <SectionHeader index="01" title="Start a recipe" caption="Three ways in" />
+          <SectionHeader
+            index="01"
+            title="Start a recipe"
+            caption="Find one you saved, or bring in a new one"
+          />
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 lg:gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 lg:gap-6">
             <ActionCard
               to="/library"
               icon={<Search className="size-5" />}
               label="Search your library"
-              desc="Browse saved recipes by name, ingredient, or category."
+              desc="Search saved recipes by name or ingredient, or filter by category and favourites."
               cta="Open library"
             />
             <ActionCard
               to="/import"
               icon={<LinkIcon className="size-5" />}
               label="Import from a URL"
-              desc="Paste any recipe link — we extract photo, ingredients, and steps."
+              desc="Paste a link to a recipe page. We pull in the photo, ingredients and steps for you to check before saving."
               cta="Paste a link"
               accent
-            />
-            <ActionCard
-              to="/scan"
-              icon={<ScanLine className="size-5" />}
-              label="Scan a recipe"
-              desc="Snap a cookbook page or a screenshot to capture it instantly."
-              cta="Open scanner"
             />
           </div>
         </section>
 
-        {/* ────────────────  02 — CONTINUE COOKING  ──────────────── */}
+        {/* ────────────────  02 — RECENTLY ADDED  ──────────────── */}
         <section className="mb-20 lg:mb-28">
           <SectionHeader
             index="02"
@@ -160,7 +156,7 @@ function Home() {
           <SectionHeader
             index="03"
             title="Your cook journal"
-            caption="A quiet record of every plate"
+            caption="A record of every dish"
             link={{ to: "/journal", label: "Open journal" }}
           />
 
@@ -192,22 +188,79 @@ function Home() {
               </div>
             </div>
 
-            {/* Captures will go here once cooks can be logged with photos. */}
-            <Link
-              to="/journal"
-              className="rounded-3xl border-2 border-dashed border-line bg-muted/50 p-8 lg:p-10 flex flex-col items-center justify-center text-center gap-3 hover:border-ink/25 transition min-h-60"
-            >
-              <Camera className="size-6 text-muted-foreground" />
-              <p className="font-display text-xl font-medium">No cooks logged yet</p>
-              <p className="text-sm text-muted-foreground max-w-xs">
-                Photos and notes from each cook will appear here.
-              </p>
-            </Link>
+            {/* Latest cooks */}
+            {cooksPending ? (
+              <div className="grid grid-cols-2 gap-3 lg:gap-4">
+                {[0, 1, 2, 3].map((i) => (
+                  <div key={i} className="aspect-square rounded-2xl bg-muted animate-pulse" />
+                ))}
+              </div>
+            ) : recentCooks.length === 0 ? (
+              <Link
+                to="/library"
+                className="rounded-3xl border-2 border-dashed border-line bg-muted/50 p-8 lg:p-10 flex flex-col items-center justify-center text-center gap-3 hover:border-ink/25 transition min-h-60"
+              >
+                <Camera className="size-6 text-muted-foreground" />
+                <p className="font-display text-xl font-medium">No cooks logged yet</p>
+                <p className="text-sm text-muted-foreground max-w-xs">
+                  Open a recipe and choose Log a cook to add a photo and caption. Your latest cooks
+                  will show up here.
+                </p>
+              </Link>
+            ) : (
+              <div className="grid grid-cols-2 gap-3 lg:gap-4">
+                {recentCooks.map((c) => {
+                  const recipe = c.recipeId ? recipesById.get(c.recipeId) : undefined;
+                  const title = recipe?.title ?? c.recipeTitle ?? c.caption;
+                  const inner = (
+                    <>
+                      <img
+                        src={c.image}
+                        alt={c.caption || title}
+                        loading="lazy"
+                        className="size-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+                      />
+                      <div className="pointer-events-none absolute inset-x-0 bottom-0 p-3 lg:p-4 bg-linear-to-t from-ink/80 to-transparent text-bone">
+                        <p className="text-[10px] uppercase tracking-[0.2em] text-bone/70">
+                          {formatDate(c.date)}
+                        </p>
+                        <p className="font-display text-sm lg:text-base leading-tight line-clamp-2">
+                          {title}
+                        </p>
+                      </div>
+                    </>
+                  );
+                  const className =
+                    "group relative block aspect-square rounded-2xl overflow-hidden bg-muted ring-1 ring-line";
+                  // Cooks of deleted recipes have nothing to link to.
+                  return recipe ? (
+                    <Link
+                      key={c.id}
+                      to="/recipe/$id"
+                      params={{ id: recipe.id }}
+                      className={className}
+                    >
+                      {inner}
+                    </Link>
+                  ) : (
+                    <div key={c.id} className={className}>
+                      {inner}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </section>
       </div>
     </AppShell>
   );
+}
+
+/** "2026-12-19" → "19-12-2026", as the journal shows dates. No time-zone shifts. */
+function formatDate(isoDate: string) {
+  const [year, month, day] = isoDate.split("-");
+  return day && month && year ? `${day}-${month}-${year}` : isoDate;
 }
 
 /** "Good evening · Sunday", from the visitor's own clock. */
