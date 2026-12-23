@@ -169,6 +169,15 @@
   }
 }
 
+/* Scrolls without showing a scrollbar, e.g. a row of filter chips on phones. */
+@utility no-scrollbar {
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 @utility hairline {
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-ink) 6%, transparent);
 }
