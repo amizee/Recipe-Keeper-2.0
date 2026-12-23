@@ -10,11 +10,13 @@ export function AuthLayout({
   children: ReactNode;
 }) {
   return (
-    <main className="min-h-screen grid place-items-center bg-background text-foreground px-5 py-12">
+    <main className="min-h-screen grid place-items-center bg-background text-foreground px-5 py-8 md:py-12">
       <div className="w-full max-w-sm">
-        <p className="font-display text-2xl font-medium tracking-tight mb-10">Recipe Cooker</p>
-        <h1 className="font-display text-4xl font-medium tracking-tight">{title}</h1>
-        <p className="text-sm text-muted-foreground mt-2 mb-8">{description}</p>
+        <p className="font-display text-xl md:text-2xl font-medium tracking-tight mb-6 md:mb-10">
+          Recipe Cooker
+        </p>
+        <h1 className="font-display text-3xl md:text-4xl font-medium tracking-tight">{title}</h1>
+        <p className="text-sm text-muted-foreground mt-2 mb-6 md:mb-8">{description}</p>
         {children}
       </div>
     </main>

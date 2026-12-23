@@ -18,7 +18,7 @@ export function SlideshowPicker({
   onOpenChange,
 }: {
   captures: Capture[];
-  getRecipe: (id: string) => RecipeSummary | undefined;
+  getRecipe: (id: string | null) => RecipeSummary | undefined;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -71,7 +71,7 @@ export function SlideshowPicker({
         <div className="-mx-1 px-1 py-1 overflow-y-auto min-h-0 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
           {captures.map((c) => {
             const isSelected = selected.has(c.id);
-            const title = getRecipe(c.recipeId)?.title ?? c.caption;
+            const title = getRecipe(c.recipeId)?.title ?? c.recipeTitle ?? c.caption;
             return (
               <button
                 key={c.id}

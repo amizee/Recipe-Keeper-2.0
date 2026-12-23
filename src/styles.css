@@ -11,6 +11,20 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+  /* A just-added form row (ingredient, heading, step) glows briefly. */
+  --animate-row-added: row-added 1.2s ease-out;
+  @keyframes row-added {
+    0%,
+    25% {
+      background-color: var(--accent-soft);
+      box-shadow: 0 0 0 4px var(--accent-soft);
+    }
+    100% {
+      background-color: transparent;
+      box-shadow: 0 0 0 4px transparent;
+    }
+  }
+
   --font-serif: "Newsreader", ui-serif, Georgia, serif;
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
 
@@ -29,6 +43,9 @@
   --color-note-foreground: var(--note-foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
+  /* Menus and popovers (bg-popover) sit on a card-coloured surface. */
+  --color-popover: var(--card);
+  --color-popover-foreground: var(--card-foreground);
   --color-border: var(--border);
   --color-ring: var(--ring);
 
@@ -149,6 +166,15 @@
   }
   &::-webkit-scrollbar-thumb:hover {
     background-color: color-mix(in oklab, var(--color-note-foreground) 50%, transparent);
+  }
+}
+
+/* Scrolls without showing a scrollbar, e.g. a row of filter chips on phones. */
+@utility no-scrollbar {
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
   }
 }
 

@@ -2,9 +2,10 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowLeft, Loader2, Plus, Trash2, WandSparkles } from "lucide-react";
+import { ArrowLeft, Loader2, WandSparkles } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
-import { IngredientEditor } from "@/components/ingredient-editor";
+import { EDITOR_CARD, IngredientEditor } from "@/components/ingredient-editor";
+import { StepsEditor } from "@/components/steps-editor";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -19,12 +20,12 @@ import { RECIPE_CATEGORIES, type RecipeCategory } from "@/lib/categories";
 import { recipeKeys } from "@/lib/recipes";
 import { supabase } from "@/lib/supabase/client";
 import {
+  checkRecipeContent,
   createEmptyIngredient,
   describeInvokeError,
   draftToInsertPayload,
   EMPTY_IMPORT_DRAFT,
   normalizeDraft,
-  rowsToIngredients,
   slugifyRecipeId,
   type ImportDraft,
   type IngredientRow,
@@ -117,24 +118,9 @@ function ImportPage() {
       return;
     }
 
-    const cleanIngredients = rowsToIngredients(draft.ingredients);
-
-    if (cleanIngredients.length === 0) {
-      setError("Add at least one ingredient before saving.");
-      return;
-    }
-
-    const invalidQty = cleanIngredients.find(
-      (ingredient) => !Number.isFinite(Number.parseFloat(ingredient.qtyRaw)),
-    );
-    if (invalidQty) {
-      setError(`Ingredient '${invalidQty.name}' must have a numeric quantity.`);
-      return;
-    }
-
-    const cleanSteps = draft.steps.map((step) => step.trim()).filter((step) => step.length > 0);
-    if (cleanSteps.length === 0) {
-      setError("Add at least one preparation step before saving.");
+    const content = checkRecipeContent(draft.ingredients, draft.steps);
+    if ("error" in content) {
+      setError(content.error);
       return;
     }
 
@@ -166,12 +152,9 @@ function ImportPage() {
       }
 
       const { error: ingredientsInsertError } = await supabase.from("ingredients").insert(
-        cleanIngredients.map((ingredient, index) => ({
+        content.ingredients.map((ingredient, index) => ({
           recipe_id: recipeId,
-          name: ingredient.name,
-          qty: Number.parseFloat(ingredient.qtyRaw),
-          unit: ingredient.unit,
-          section: ingredient.section,
+          ...ingredient,
           sort_order: index,
         })),
       );
@@ -182,10 +165,10 @@ function ImportPage() {
       }
 
       const { error: stepsInsertError } = await supabase.from("steps").insert(
-        cleanSteps.map((content, index) => ({
+        content.steps.map((step, index) => ({
           recipe_id: recipeId,
           step_number: index + 1,
-          content,
+          content: step,
         })),
       );
 
@@ -215,44 +198,48 @@ function ImportPage() {
     );
   };
 
+  const updateSteps = (update: (steps: string[]) => string[]) => {
+    setDraft((current) => (current ? { ...current, steps: update(current.steps) } : current));
+  };
+
   return (
     <AppShell>
-      <div className="mx-auto w-full max-w-7xl px-5 pt-4 pb-16 lg:px-10 lg:pt-8">
+      <div className="mx-auto w-full max-w-7xl px-4 pt-3 pb-10 md:px-5 md:pt-4 md:pb-16 lg:px-10 lg:pt-8">
         <Link
           to="/"
-          className="inline-flex items-center gap-2 text-xs uppercase tracking-widest text-muted-foreground hover:text-ink mb-6"
+          className="hidden md:inline-flex items-center gap-2 text-xs uppercase tracking-widest text-muted-foreground hover:text-ink mb-6"
         >
           <ArrowLeft className="size-3.5" /> Home
         </Link>
 
-        <header className="mb-8">
-          <p className="text-[11px] uppercase tracking-[0.25em] text-muted-foreground mb-2">
+        <header className="mb-4 md:mb-8">
+          <p className="hidden md:block text-[11px] uppercase tracking-[0.25em] text-muted-foreground mb-2">
             Deterministic import
           </p>
-          <h1 className="font-display text-4xl lg:text-6xl font-medium tracking-tight">
+          <h1 className="font-display text-2xl md:text-4xl lg:text-6xl font-medium tracking-tight">
             Import from URL
           </h1>
-          <p className="text-sm text-muted-foreground mt-3 max-w-2xl">
+          <p className="hidden md:block text-sm text-muted-foreground mt-3 max-w-2xl">
             Paste a public recipe link. We parse structured fields (JSON-LD and HTML metadata),
             review and edit everything, then save.
           </p>
         </header>
 
-        <section className="rounded-2xl bg-card ring-1 ring-line p-5 lg:p-7 mb-8">
-          <label className="text-xs uppercase tracking-wider text-muted-foreground block mb-2">
+        <section className="rounded-2xl bg-card ring-1 ring-line p-4 md:p-5 lg:p-7 mb-5 md:mb-8">
+          <label className="text-[11px] md:text-xs uppercase tracking-wider text-muted-foreground block mb-1.5 md:mb-2">
             Recipe URL
           </label>
-          <div className="flex flex-col md:flex-row gap-3">
+          <div className="flex flex-col md:flex-row gap-2 md:gap-3">
             <Input
               value={url}
               onChange={(event) => setUrl(event.target.value)}
               placeholder="https://example.com/my-recipe"
-              className="h-11"
+              className="h-10 md:h-11"
             />
             <Button
               onClick={importFromUrl}
               disabled={isImporting}
-              className="h-11 md:px-6 bg-ink text-bone hover:bg-ink/90"
+              className="h-10 md:h-11 md:px-6 bg-ink text-bone hover:bg-ink/90"
             >
               {isImporting ? (
                 <>
@@ -287,7 +274,7 @@ function ImportPage() {
         )}
 
         {draft && (
-          <section className="space-y-6">
+          <section className="space-y-4 md:space-y-6">
             {warnings.length > 0 && (
               <div className="rounded-2xl bg-amber-50 ring-1 ring-amber-200 p-4">
                 <p className="text-xs uppercase tracking-wider text-amber-700 mb-2">
@@ -301,8 +288,8 @@ function ImportPage() {
               </div>
             )}
 
-            <div className="rounded-2xl bg-card ring-1 ring-line p-5 lg:p-7 space-y-5">
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className={`${EDITOR_CARD} space-y-4 md:space-y-5`}>
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 md:gap-4">
                 <Field label="Title" required>
                   <Input
                     value={draft.title}
@@ -321,11 +308,11 @@ function ImportPage() {
                 <Textarea
                   value={draft.subtitle}
                   onChange={(event) => updateDraftField("subtitle", event.target.value)}
-                  className="min-h-18"
+                  className="min-h-16 md:min-h-18 field-sizing-content"
                 />
               </Field>
 
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 md:gap-4">
                 <Field label="Time">
                   <Input
                     value={draft.time}
@@ -340,7 +327,7 @@ function ImportPage() {
                     inputMode="numeric"
                   />
                 </Field>
-                <Field label="Category">
+                <Field label="Category" className="col-span-2 lg:col-span-1">
                   <Select
                     value={draft.category}
                     onValueChange={(value) => updateDraftField("category", value as RecipeCategory)}
@@ -371,68 +358,20 @@ function ImportPage() {
                 <Textarea
                   value={draft.note}
                   onChange={(event) => updateDraftField("note", event.target.value)}
+                  className="field-sizing-content"
                 />
               </Field>
             </div>
 
             <IngredientEditor rows={draft.ingredients} onUpdate={updateIngredients} />
 
-            <div className="rounded-2xl bg-card ring-1 ring-line p-5 lg:p-7">
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="font-display text-2xl">Preparation steps</h2>
-                <Button
-                  variant="outline"
-                  onClick={() =>
-                    setDraft((current) =>
-                      current ? { ...current, steps: [...current.steps, ""] } : current,
-                    )
-                  }
-                >
-                  <Plus /> Add step
-                </Button>
-              </div>
-
-              <div className="space-y-3">
-                {draft.steps.map((step, index) => (
-                  <div key={`step-${index}`} className="flex gap-2 items-start">
-                    <span className="mt-2 text-xs uppercase tracking-wider text-muted-foreground w-10 shrink-0">
-                      {index + 1}
-                    </span>
-                    <Textarea
-                      value={step}
-                      onChange={(event) =>
-                        setDraft((current) => {
-                          if (!current) return current;
-                          const next = [...current.steps];
-                          next[index] = event.target.value;
-                          return { ...current, steps: next };
-                        })
-                      }
-                      className="min-h-20"
-                    />
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={() =>
-                        setDraft((current) => {
-                          if (!current) return current;
-                          const next = current.steps.filter((_, i) => i !== index);
-                          return { ...current, steps: next.length > 0 ? next : [""] };
-                        })
-                      }
-                    >
-                      <Trash2 className="text-muted-foreground" />
-                    </Button>
-                  </div>
-                ))}
-              </div>
-            </div>
+            <StepsEditor steps={draft.steps} onUpdate={updateSteps} />
 
             <div className="flex justify-end">
               <Button
                 onClick={saveRecipe}
                 disabled={isSaving}
-                className="h-11 px-7 bg-ink text-bone hover:bg-ink/90"
+                className="max-sm:w-full h-11 px-7 bg-ink text-bone hover:bg-ink/90"
               >
                 {isSaving ? (
                   <>
@@ -473,15 +412,17 @@ async function createAvailableRecipeId(baseId: string) {
 function Field({
   label,
   required,
+  className,
   children,
 }: {
   label: string;
   required?: boolean;
+  className?: string;
   children: ReactNode;
 }) {
   return (
-    <label className="block">
-      <span className="text-xs uppercase tracking-wider text-muted-foreground block mb-2">
+    <label className={`block min-w-0 ${className ?? ""}`}>
+      <span className="text-[11px] md:text-xs uppercase tracking-wider text-muted-foreground block mb-1.5 md:mb-2">
         {label}
         {required ? " *" : ""}
       </span>
