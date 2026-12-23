@@ -8,7 +8,7 @@ import {
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 
 import { AuthGate } from "@/components/auth-gate";
 import { AuthProvider } from "@/lib/auth";
@@ -120,6 +120,19 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+
+  // iOS Safari zooms in on any form field with text under 16px when it's tapped.
+  // maximum-scale stops that there, and iOS still lets people pinch to zoom.
+  // Elsewhere (Android) it would block pinch zoom, so it's only set on iOS.
+  useEffect(() => {
+    const isIos =
+      /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+      (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+    if (!isIos) return;
+    document
+      .querySelector('meta[name="viewport"]')
+      ?.setAttribute("content", "width=device-width, initial-scale=1, maximum-scale=1");
+  }, []);
 
   return (
     <QueryClientProvider client={queryClient}>

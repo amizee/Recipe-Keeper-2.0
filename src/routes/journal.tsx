@@ -2,7 +2,17 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
 import { useRecipes, type RecipeSummary } from "@/lib/recipes";
 import { useCooks, useDeleteCook, type Capture } from "@/lib/cooks";
-import { Camera, ChevronLeft, ChevronRight, Images, Pencil, Trash2 } from "lucide-react";
+import { Camera, ChevronLeft, ChevronRight, Images, Loader2, Pencil, Trash2 } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { SlideshowPicker } from "@/components/slideshow-picker";
 import { useMemo, useState } from "react";
 
@@ -20,11 +30,9 @@ function JournalPage() {
   const { data: recipes = [] } = useRecipes();
   const { data: captures = [], isPending: capturesLoading } = useCooks();
   const deleteCook = useDeleteCook();
-  const onDelete = (capture: Capture) => {
-    if (window.confirm("Delete this cook and its photo? This can't be undone.")) {
-      deleteCook.mutate(capture);
-    }
-  };
+  // The cook waiting on the delete confirmation, if any.
+  const [toDelete, setToDelete] = useState<Capture | null>(null);
+  const onDelete = (capture: Capture) => setToDelete(capture);
   const recipesById = useMemo(() => new Map(recipes.map((r) => [r.id, r])), [recipes]);
   const getRecipe = (id: string | null) => (id ? recipesById.get(id) : undefined);
   // Cooks of deleted recipes still count.
@@ -43,27 +51,27 @@ function JournalPage() {
 
   return (
     <AppShell>
-      <div className="mx-auto w-full max-w-7xl px-5 pt-6 lg:px-10 lg:pt-12">
-        <header className="mb-10 lg:mb-16">
-          <p className="text-[11px] uppercase tracking-[0.25em] text-muted-foreground mb-2">
+      <div className="mx-auto w-full max-w-7xl px-4 pt-4 md:px-5 md:pt-6 lg:px-10 lg:pt-12">
+        <header className="mb-5 md:mb-10 lg:mb-16">
+          <p className="text-[10px] md:text-[11px] uppercase tracking-[0.25em] text-muted-foreground mb-1 md:mb-2">
             Cook journal
           </p>
-          <h1 className="font-display text-4xl lg:text-6xl font-medium leading-[1.05] tracking-tight text-balance">
+          <h1 className="font-display text-3xl md:text-4xl lg:text-6xl font-medium leading-[1.05] tracking-tight text-balance">
             Every plate, <span className="italic text-accent">remembered.</span>
           </h1>
         </header>
 
         {/* Stat strip */}
-        <div className="grid grid-cols-2 gap-3 mb-10 lg:mb-14 max-w-xl">
+        <div className="grid grid-cols-2 gap-2 md:gap-3 mb-6 md:mb-10 lg:mb-14 max-w-xl">
           <StatTile big={recipes.length} label="recipes" />
           <StatTile big={totalCooks} label="total cooks" />
         </div>
 
         {/* Favourites slideshow: cooks the user picked */}
         {captures.length > 0 && (
-          <section className="mb-12 lg:mb-16">
-            <div className="flex items-baseline justify-between gap-4 mb-5">
-              <h2 className="font-display text-2xl font-medium">Favourite cooks</h2>
+          <section className="mb-8 md:mb-12 lg:mb-16">
+            <div className="flex items-baseline justify-between gap-4 mb-3 md:mb-5">
+              <h2 className="font-display text-xl md:text-2xl font-medium">Favourite cooks</h2>
               <div className="flex items-baseline gap-4">
                 {total > 0 && (
                   <span className="text-xs text-muted-foreground tabular-nums">
@@ -81,7 +89,7 @@ function JournalPage() {
             </div>
 
             {total === 0 ? (
-              <div className="rounded-3xl border-2 border-dashed border-line bg-muted/50 px-6 py-12 flex flex-col items-center text-center gap-3">
+              <div className="rounded-2xl md:rounded-3xl border-2 border-dashed border-line bg-muted/50 px-5 py-8 md:px-6 md:py-12 flex flex-col items-center text-center gap-3">
                 <Images className="size-7 text-muted-foreground" />
                 <p className="text-sm text-muted-foreground max-w-sm">
                   Pick your favourite cooks to show here.
@@ -95,7 +103,7 @@ function JournalPage() {
                 </button>
               </div>
             ) : (
-              <div className="relative rounded-3xl overflow-hidden ring-1 ring-line bg-muted aspect-4/5 md:aspect-video">
+              <div className="relative rounded-2xl md:rounded-3xl overflow-hidden ring-1 ring-line bg-muted aspect-4/3 md:aspect-video">
                 <div
                   className="flex h-full transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
                   style={{ transform: `translateX(-${index * 100}%)` }}
@@ -113,9 +121,9 @@ function JournalPage() {
                         go(-1);
                       }}
                       aria-label="Previous"
-                      className="absolute left-3 lg:left-5 top-1/2 -translate-y-1/2 size-10 lg:size-12 grid place-items-center rounded-full bg-bone/90 text-ink hover:bg-bone transition shadow-sm z-10"
+                      className="absolute left-2 md:left-3 lg:left-5 top-1/2 -translate-y-1/2 size-8 md:size-10 lg:size-12 grid place-items-center rounded-full bg-bone/90 text-ink hover:bg-bone transition shadow-sm z-10"
                     >
-                      <ChevronLeft className="size-5" />
+                      <ChevronLeft className="size-4 md:size-5" />
                     </button>
                     <button
                       onClick={(e) => {
@@ -123,9 +131,9 @@ function JournalPage() {
                         go(1);
                       }}
                       aria-label="Next"
-                      className="absolute right-3 lg:right-5 top-1/2 -translate-y-1/2 size-10 lg:size-12 grid place-items-center rounded-full bg-bone/90 text-ink hover:bg-bone transition shadow-sm z-10"
+                      className="absolute right-2 md:right-3 lg:right-5 top-1/2 -translate-y-1/2 size-8 md:size-10 lg:size-12 grid place-items-center rounded-full bg-bone/90 text-ink hover:bg-bone transition shadow-sm z-10"
                     >
-                      <ChevronRight className="size-5" />
+                      <ChevronRight className="size-4 md:size-5" />
                     </button>
 
                     <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-1.5 z-10">
@@ -155,7 +163,7 @@ function JournalPage() {
         )}
 
         {!capturesLoading && captures.length === 0 && (
-          <section className="rounded-3xl border-2 border-dashed border-line bg-muted/50 px-6 py-16 lg:py-24 flex flex-col items-center text-center gap-3">
+          <section className="rounded-2xl md:rounded-3xl border-2 border-dashed border-line bg-muted/50 px-5 py-10 md:px-6 md:py-16 lg:py-24 flex flex-col items-center text-center gap-3">
             <Camera className="size-7 text-muted-foreground" />
             <p className="font-display text-2xl font-medium">No cooks logged yet</p>
             <p className="text-sm text-muted-foreground max-w-sm">
@@ -164,11 +172,61 @@ function JournalPage() {
           </section>
         )}
 
+        <AlertDialog
+          open={toDelete !== null}
+          onOpenChange={(open) => {
+            // Don't close while it's being deleted.
+            if (deleteCook.isPending || open) return;
+            setToDelete(null);
+            deleteCook.reset();
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Delete this cook?</AlertDialogTitle>
+              <AlertDialogDescription>
+                The photo and caption from this cook will be deleted. This can't be undone.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            {deleteCook.error && (
+              <p className="text-sm text-red-700 dark:text-red-400" role="alert">
+                Couldn't delete this cook: {deleteCook.error.message}
+              </p>
+            )}
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={deleteCook.isPending}>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                disabled={deleteCook.isPending}
+                onClick={(event) => {
+                  // Stay open until it's done, so a failure can be shown here.
+                  event.preventDefault();
+                  if (!toDelete) return;
+                  deleteCook.mutate(toDelete, {
+                    onSuccess: () => {
+                      setToDelete(null);
+                      deleteCook.reset();
+                    },
+                  });
+                }}
+                className="bg-accent text-accent-foreground hover:bg-accent/90"
+              >
+                {deleteCook.isPending ? (
+                  <>
+                    <Loader2 className="size-4 animate-spin" /> Deleting
+                  </>
+                ) : (
+                  "Delete"
+                )}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
         {/* Photo gallery — Pinterest-style masonry */}
         {captures.length > 0 && (
           <section>
-            <div className="flex items-baseline justify-between mb-6">
-              <h2 className="font-display text-2xl font-medium">Captures</h2>
+            <div className="flex items-baseline justify-between mb-3 md:mb-6">
+              <h2 className="font-display text-xl md:text-2xl font-medium">Captures</h2>
               <span className="text-xs text-muted-foreground">Tap to revisit the recipe</span>
             </div>
             {/* One layout per breakpoint, so the column count works with server rendering
@@ -195,16 +253,16 @@ function Slide({ capture: f, recipe }: { capture: Capture; recipe?: RecipeSummar
     <>
       <img src={f.image} alt={f.caption} className="size-full object-cover" />
       <div className="absolute inset-0 bg-linear-to-t from-ink/80 via-ink/10 to-transparent pointer-events-none" />
-      <div className="absolute bottom-0 left-0 right-0 p-6 lg:p-10 text-bone">
-        <p className="text-[10px] uppercase tracking-[0.25em] text-bone/70 mb-2">
+      <div className="absolute bottom-0 left-0 right-0 p-4 pb-6 md:p-6 lg:p-10 text-bone">
+        <p className="text-[9px] md:text-[10px] uppercase tracking-[0.25em] text-bone/70 mb-1 md:mb-2">
           {formatDate(f.date)}
           {recipe && ` · cooked ${recipe.cookedTimes}×`}
         </p>
-        <h3 className="font-display text-2xl lg:text-4xl font-medium leading-tight max-w-2xl text-balance">
+        <h3 className="font-display text-lg md:text-2xl lg:text-4xl font-medium leading-tight max-w-2xl text-balance">
           {recipe?.title ?? f.recipeTitle}
         </h3>
         {f.caption && (
-          <p className="font-display italic text-bone/85 mt-2 text-sm lg:text-base">
+          <p className="font-display italic text-bone/85 mt-1 md:mt-2 text-[13px] md:text-sm lg:text-base line-clamp-2">
             "{f.caption}"
           </p>
         )}
@@ -247,9 +305,9 @@ function Masonry({
   }
 
   return (
-    <div className="flex items-start gap-3 lg:gap-4">
+    <div className="flex items-start gap-2 md:gap-3 lg:gap-4">
       {cols.map((col, i) => (
-        <div key={i} className="flex min-w-0 flex-1 flex-col gap-4 lg:gap-5">
+        <div key={i} className="flex min-w-0 flex-1 flex-col gap-3 md:gap-4 lg:gap-5">
           {col.map((c) => (
             <CaptureTile
               key={c.id}
@@ -364,9 +422,11 @@ function tileRatio(id: string) {
 
 function StatTile({ big, label }: { big: number; label: string }) {
   return (
-    <div className="bg-card rounded-2xl ring-1 ring-line p-5">
-      <div className="font-display text-4xl lg:text-5xl font-medium leading-none">{big}</div>
-      <div className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground mt-3">
+    <div className="bg-card rounded-2xl ring-1 ring-line p-4 md:p-5">
+      <div className="font-display text-3xl md:text-4xl lg:text-5xl font-medium leading-none">
+        {big}
+      </div>
+      <div className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground mt-2 md:mt-3">
         {label}
       </div>
     </div>

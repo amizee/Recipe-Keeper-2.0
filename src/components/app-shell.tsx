@@ -67,7 +67,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </header>
 
-      <main className="pb-28 lg:pb-12">{children}</main>
+      <main className="pb-24 lg:pb-12">{children}</main>
 
       {/* Mobile bottom nav */}
       <nav className="lg:hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-50 bg-ink text-bone rounded-full shadow-2xl shadow-ink/20 ring-1 ring-black/5 px-2 py-2 flex items-center gap-1">

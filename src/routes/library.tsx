@@ -41,16 +41,18 @@ function LibraryPage() {
 
   return (
     <AppShell>
-      <div className="mx-auto w-full max-w-7xl px-5 pt-6 lg:px-10 lg:pt-12">
-        <header className="mb-8 lg:mb-12">
-          <p className="text-[11px] uppercase tracking-[0.25em] text-muted-foreground mb-2">
+      <div className="mx-auto w-full max-w-7xl px-4 pt-4 md:px-5 md:pt-6 lg:px-10 lg:pt-12">
+        <header className="mb-5 md:mb-8 lg:mb-12">
+          <p className="text-[10px] md:text-[11px] uppercase tracking-[0.25em] text-muted-foreground mb-1 md:mb-2">
             Your collection
           </p>
-          <h1 className="font-display text-4xl lg:text-6xl font-medium tracking-tight">Library</h1>
+          <h1 className="font-display text-3xl md:text-4xl lg:text-6xl font-medium tracking-tight">
+            Library
+          </h1>
         </header>
 
-        <div className="flex flex-col lg:flex-row lg:items-center gap-4 mb-8">
-          <div className="flex-1 flex items-center gap-3 h-14 pl-5 pr-3 bg-card rounded-2xl ring-1 ring-line focus-within:ring-ink/30 transition">
+        <div className="flex flex-col lg:flex-row lg:items-center gap-3 md:gap-4 mb-5 md:mb-8">
+          <div className="flex-1 flex items-center gap-3 h-11 md:h-14 pl-4 md:pl-5 pr-2 md:pr-3 bg-card rounded-2xl ring-1 ring-line focus-within:ring-ink/30 transition">
             <Search className="size-4 text-muted-foreground shrink-0" />
             <input
               type="text"
@@ -68,12 +70,12 @@ function LibraryPage() {
               </button>
             )}
           </div>
-          <div className="flex gap-2 overflow-x-auto pb-1 lg:pb-0">
+          <div className="flex gap-1.5 md:gap-2 overflow-x-auto pb-1 lg:pb-0 -mx-4 px-4 md:mx-0 md:px-0">
             {categories.map((c) => (
               <button
                 key={c}
                 onClick={() => setCat(c)}
-                className={`h-10 px-4 rounded-full text-xs uppercase tracking-wider font-medium whitespace-nowrap transition ${
+                className={`h-8 md:h-10 px-3 md:px-4 rounded-full text-[11px] md:text-xs uppercase tracking-wider font-medium whitespace-nowrap transition ${
                   cat === c
                     ? "bg-ink text-bone"
                     : "bg-card ring-1 ring-line text-muted-foreground hover:text-ink"
@@ -91,17 +93,17 @@ function LibraryPage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 lg:gap-8">
+        <div className="grid grid-cols-2 lg:grid-cols-3 gap-x-3 gap-y-5 md:gap-5 lg:gap-8">
           {filtered.map((r) => (
-            <Link key={r.id} to="/recipe/$id" params={{ id: r.id }} className="group block">
-              <div className="relative aspect-4/3 rounded-2xl overflow-hidden bg-muted ring-1 ring-line mb-4">
+            <Link key={r.id} to="/recipe/$id" params={{ id: r.id }} className="group block min-w-0">
+              <div className="relative aspect-4/3 rounded-xl md:rounded-2xl overflow-hidden bg-muted ring-1 ring-line mb-2 md:mb-4">
                 {r.isFavourite && (
                   <span
-                    className="absolute top-3 right-3 z-10 grid place-items-center size-8 rounded-full bg-card/90 text-accent ring-1 ring-line backdrop-blur"
+                    className="absolute top-2 right-2 md:top-3 md:right-3 z-10 grid place-items-center size-7 md:size-8 rounded-full bg-card/90 text-accent ring-1 ring-line backdrop-blur"
                     aria-label="Favourite"
                     title="Favourite"
                   >
-                    <Heart className="size-4 fill-current" />
+                    <Heart className="size-3.5 md:size-4 fill-current" />
                   </span>
                 )}
                 <RecipeImage
@@ -110,21 +112,26 @@ function LibraryPage() {
                   className="transition-transform duration-500 group-hover:scale-[1.04]"
                 />
               </div>
-              <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground mb-1">
+              <p className="text-[9px] md:text-[10px] uppercase tracking-[0.2em] text-muted-foreground mb-1 truncate">
                 {[r.category, r.time].filter(Boolean).join(" · ") || "Recipe"}
               </p>
-              <h3 className="font-display text-xl font-medium leading-tight group-hover:text-accent transition-colors text-balance">
+              <h3 className="font-display text-base md:text-xl font-medium leading-tight group-hover:text-accent transition-colors text-balance line-clamp-2">
                 {r.title}
               </h3>
-              <p className="text-xs text-muted-foreground mt-2">Cooked {r.cookedTimes}×</p>
+              <p className="text-[11px] md:text-xs text-muted-foreground mt-1 md:mt-2">
+                Cooked {r.cookedTimes}×
+              </p>
             </Link>
           ))}
         </div>
 
         {isPending && (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 lg:gap-8">
-            {[0, 1, 2].map((i) => (
-              <div key={i} className="aspect-4/3 rounded-2xl bg-muted animate-pulse" />
+          <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 md:gap-5 lg:gap-8">
+            {[0, 1, 2, 3].map((i) => (
+              <div
+                key={i}
+                className="aspect-4/3 rounded-xl md:rounded-2xl bg-muted animate-pulse"
+              />
             ))}
           </div>
         )}
@@ -136,7 +143,7 @@ function LibraryPage() {
         )}
 
         {!isPending && !error && recipes.length === 0 && (
-          <div className="text-center py-24">
+          <div className="text-center py-14 md:py-24">
             <p className="font-display text-2xl font-medium">Your library is empty</p>
             <p className="text-sm text-muted-foreground mt-2 mb-6">
               Import a recipe from any website to get started.
@@ -151,7 +158,7 @@ function LibraryPage() {
         )}
 
         {recipes.length > 0 && filtered.length === 0 && (
-          <div className="text-center py-24 text-muted-foreground text-sm">
+          <div className="text-center py-14 md:py-24 text-muted-foreground text-sm">
             No recipes match. Try a different search or filter.
           </div>
         )}

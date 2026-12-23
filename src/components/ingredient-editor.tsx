@@ -13,8 +13,14 @@ import {
   type CollisionDetection,
   type DragEndEvent,
 } from "@dnd-kit/core";
-import { BetweenHorizontalStart, GripVertical, Plus, Trash2 } from "lucide-react";
+import { Ellipsis, GripVertical, TableOfContents, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import {
   createEmptyHeading,
@@ -26,9 +32,13 @@ import {
   type IngredientItemRow,
   type IngredientRow,
 } from "@/lib/recipe-import";
+import { ADD_BUTTON_PRESS, ADDED_ROW, useJustAdded, useRevealWhenAdded } from "@/lib/added-row";
 import { cn } from "@/lib/utils";
 
-/** What is being dragged: one ingredient, or a heading along with its ingredients. */
+/**
+ * What is being dragged: one ingredient, or a heading along with its ingredients.
+ * (Headings are called "sections" on screen.)
+ */
 type DragData = { kind: IngredientRow["kind"]; start: number; end: number; label: string };
 /** A gap that something can be dropped into, before the row at `index`. */
 type SlotData = { kind: IngredientRow["kind"]; index: number };
@@ -73,6 +83,8 @@ export function IngredientEditor({
   onUpdate: (update: (rows: IngredientRow[]) => IngredientRow[]) => void;
 }) {
   const [dragging, setDragging] = useState<DragData | null>(null);
+  // The row just added, so it can be highlighted, scrolled to and focused.
+  const [justAdded, markAdded] = useJustAdded<string>();
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor),
@@ -82,8 +94,10 @@ export function IngredientEditor({
     onUpdate((current) => current.map((existing) => (existing.id === row.id ? row : existing)));
 
   /** Adds a row before the one at `index`. */
-  const insertRow = (index: number, row: IngredientRow) =>
+  const insertRow = (index: number, row: IngredientRow) => {
+    markAdded(row.id);
     onUpdate((current) => [...current.slice(0, index), row, ...current.slice(index)]);
+  };
 
   /** Removes a row, always leaving at least one ingredient to fill in. */
   const removeRow = (id: string) =>
@@ -108,6 +122,7 @@ export function IngredientEditor({
         key={row.id}
         row={row}
         index={index}
+        isNew={row.id === justAdded}
         onChange={replaceRow}
         onAddHeading={() => insertRow(index, createEmptyHeading())}
         onRemove={() => removeRow(row.id)}
@@ -117,23 +132,23 @@ export function IngredientEditor({
   const groups = groupIngredientRows(rows);
 
   return (
-    <div className="rounded-2xl bg-card ring-1 ring-line p-5 lg:p-7">
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-        <h2 className="font-display text-2xl">Ingredients</h2>
-        <div className="flex gap-2">
+    <div className={EDITOR_CARD}>
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-3 md:mb-4">
+        <h2 className="font-display text-xl md:text-2xl">Ingredients</h2>
+        <div className="flex gap-1.5 sm:gap-2">
           <Button
             variant="outline"
-            className="max-sm:px-2.5"
+            className={cn("max-sm:h-8 max-sm:px-2.5 max-sm:text-xs", ADD_BUTTON_PRESS)}
             onClick={() => insertRow(rows.length, createEmptyHeading())}
           >
-            <Plus /> Add heading
+            <TableOfContents /> Section
           </Button>
           <Button
             variant="outline"
-            className="max-sm:px-2.5"
+            className={cn("max-sm:h-8 max-sm:px-2.5 max-sm:text-xs", ADD_BUTTON_PRESS)}
             onClick={() => insertRow(rows.length, createEmptyIngredient())}
           >
-            <Plus /> Add ingredient
+            <Plus /> Ingredient
           </Button>
         </div>
       </div>
@@ -146,7 +161,7 @@ export function IngredientEditor({
         onDragEnd={handleDragEnd}
         onDragCancel={() => setDragging(null)}
       >
-        <div className="relative space-y-4">
+        <div className="relative space-y-2 sm:space-y-4">
           {/* Lets an ingredient be dropped above the first heading. */}
           {groups[0]?.heading && (
             <DropSlot kind="ingredient" index={0} className="absolute inset-x-0 -top-2" />
@@ -157,6 +172,7 @@ export function IngredientEditor({
                 key={group.heading.id}
                 heading={group.heading}
                 group={group}
+                isNew={group.heading.id === justAdded}
                 onChange={replaceRow}
                 onRemove={removeRow}
                 onAddIngredient={() => insertRow(group.end, createEmptyIngredient())}
@@ -164,7 +180,7 @@ export function IngredientEditor({
                 {renderItems(group)}
               </IngredientSection>
             ) : (
-              <div key="no-heading" className="relative space-y-3">
+              <div key="no-heading" className="relative space-y-1.5 sm:space-y-3">
                 {renderItems(group)}
                 <DropSlot
                   kind="ingredient"
@@ -195,12 +211,14 @@ export function IngredientEditor({
 function IngredientFields({
   row,
   index,
+  isNew,
   onChange,
   onAddHeading,
   onRemove,
 }: {
   row: IngredientItemRow;
   index: number;
+  isNew: boolean;
   onChange: (row: IngredientRow) => void;
   onAddHeading: () => void;
   onRemove: () => void;
@@ -212,47 +230,70 @@ function IngredientFields({
     end: index + 1,
     label,
   });
+  const revealRef = useRevealWhenAdded<HTMLDivElement>(isNew);
 
   return (
-    <div className="relative">
+    <div ref={revealRef} className={cn("relative rounded-md", isNew && ADDED_ROW)}>
       <DropSlot kind="ingredient" index={index} className="absolute inset-x-0 -top-1.5" />
       <div ref={setNodeRef} className={cn("flex items-center gap-1", isDragging && "opacity-40")}>
         {handle}
-        <div className="grid flex-1 grid-cols-12 gap-2 items-center">
+        {/* Phones: one line of name, qty, unit and a ⋯ menu. Wider: both buttons shown. */}
+        <div className="grid flex-1 min-w-0 grid-cols-[minmax(0,1fr)_2.75rem_3.25rem_auto] sm:grid-cols-12 gap-1 sm:gap-2 items-center">
           <Input
-            className="col-span-12 sm:col-span-5"
+            className="sm:col-span-5 max-sm:h-8 max-sm:px-2"
             placeholder="Name"
             value={row.name}
             onChange={(event) => onChange({ ...row, name: event.target.value })}
           />
           <Input
-            className="col-span-3 sm:col-span-2"
+            className="sm:col-span-2 max-sm:h-8 max-sm:px-2"
             placeholder="Qty"
             inputMode="decimal"
             value={row.qty}
             onChange={(event) => onChange({ ...row, qty: event.target.value })}
           />
           <Input
-            className="col-span-5 sm:col-span-3"
+            className="sm:col-span-3 max-sm:h-8 max-sm:px-2"
             placeholder="Unit"
             value={row.unit}
             onChange={(event) => onChange({ ...row, unit: event.target.value })}
           />
-          <div className="col-span-4 sm:col-span-2 flex justify-end">
+          <div className="sm:col-span-2 flex justify-end">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className={cn("sm:hidden size-7", ADD_BUTTON_PRESS)}
+                  aria-label={`More for ${label}`}
+                >
+                  <Ellipsis className="text-muted-foreground" />
+                </Button>
+              </DropdownMenuTrigger>
+              {/* Don't hand focus back to ⋯ on close: a new section takes it. */}
+              <DropdownMenuContent align="end" onCloseAutoFocus={(event) => event.preventDefault()}>
+                <DropdownMenuItem onSelect={onAddHeading}>
+                  <TableOfContents /> Add section above
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={onRemove}>
+                  <Trash2 /> Remove
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
             <Button
               variant="ghost"
               size="icon"
-              className="max-sm:w-8"
-              aria-label="Add heading above"
-              title="Add heading above"
+              className={cn("hidden sm:inline-flex", ADD_BUTTON_PRESS)}
+              aria-label="Add section above"
+              title="Add section above"
               onClick={onAddHeading}
             >
-              <BetweenHorizontalStart className="text-muted-foreground" />
+              <TableOfContents className="text-muted-foreground" />
             </Button>
             <Button
               variant="ghost"
               size="icon"
-              className="max-sm:w-8"
+              className="hidden sm:inline-flex"
               aria-label="Remove ingredient"
               title="Remove ingredient"
               onClick={onRemove}
@@ -266,10 +307,11 @@ function IngredientFields({
   );
 }
 
-/** A heading and the ingredients under it, as one box. */
+/** A section heading and the ingredients under it, as one box. */
 function IngredientSection({
   heading,
   group,
+  isNew,
   onChange,
   onRemove,
   onAddIngredient,
@@ -277,6 +319,7 @@ function IngredientSection({
 }: {
   heading: HeadingRow;
   group: IngredientGroup;
+  isNew: boolean;
   onChange: (row: IngredientRow) => void;
   onRemove: (id: string) => void;
   onAddIngredient: () => void;
@@ -286,46 +329,52 @@ function IngredientSection({
     kind: "heading",
     start: group.start,
     end: group.end,
-    label: heading.text.trim() || "New heading",
+    label: heading.text.trim() || "New section",
   });
+  const revealRef = useRevealWhenAdded<HTMLDivElement>(isNew);
 
   return (
     <div className="relative">
       <DropSlot kind="heading" index={group.start} className="absolute inset-x-0 -top-2" />
       <div
-        className={cn("rounded-lg border border-line overflow-hidden", isDragging && "opacity-40")}
+        ref={revealRef}
+        className={cn(
+          "rounded-lg border border-line overflow-hidden",
+          isDragging && "opacity-40",
+          isNew && ADDED_ROW,
+        )}
       >
         <div
           ref={setNodeRef}
-          className="flex items-center gap-1 bg-muted pl-2 pr-1 sm:pr-3 py-0.5 border-b border-transparent focus-within:border-accent"
+          className="flex items-center gap-1 bg-muted pl-1 sm:pl-2 pr-1 sm:pr-3 py-0.5 border-b border-transparent focus-within:border-accent"
         >
           {handle}
           <Input
             className="border-0 px-0 font-semibold shadow-none focus-visible:ring-0 placeholder:font-normal"
-            placeholder="Heading, e.g. For The Topping"
-            aria-label="Ingredient heading"
+            placeholder="Section, e.g. For The Topping"
+            aria-label="Ingredient section"
             value={heading.text}
             onChange={(event) => onChange({ ...heading, text: event.target.value })}
           />
           <Button
             variant="ghost"
             size="icon"
-            className="shrink-0"
-            aria-label="Remove heading"
-            title="Remove heading"
+            className="shrink-0 max-sm:size-7"
+            aria-label="Remove section"
+            title="Remove section"
             onClick={() => onRemove(heading.id)}
           >
             <Trash2 className="text-muted-foreground" />
           </Button>
         </div>
-        <div className="p-3 pl-2 space-y-3">
+        <div className="p-1.5 sm:p-3 sm:pl-2 space-y-1.5 sm:space-y-3">
           {children}
           <div className="relative">
             <DropSlot kind="ingredient" index={group.end} className="absolute inset-x-0 -top-1.5" />
             <Button
               variant="ghost"
               size="sm"
-              className="text-muted-foreground"
+              className={cn("text-muted-foreground max-sm:h-7", ADD_BUTTON_PRESS)}
               onClick={onAddIngredient}
             >
               <Plus /> Add ingredient
@@ -336,6 +385,13 @@ function IngredientSection({
     </div>
   );
 }
+
+/**
+ * The box around each part of the import and edit forms. On phones it drops the
+ * card, keeping just a divider line, so the fields get the full screen width.
+ */
+export const EDITOR_CARD =
+  "sm:rounded-2xl sm:bg-card sm:ring-1 sm:ring-line sm:p-5 lg:p-7 max-sm:border-t max-sm:border-line max-sm:pt-4";
 
 /** Makes a row draggable by a grip, so its text boxes still work normally. */
 function useDragHandle(id: string, data: DragData) {
@@ -352,7 +408,7 @@ function useDragHandle(id: string, data: DragData) {
       {...listeners}
       aria-label={`Move ${data.label}`}
       title="Drag to reorder"
-      className="grid h-9 w-6 shrink-0 cursor-default touch-none place-items-center rounded text-muted-foreground/60 transition hover:text-ink"
+      className="grid h-8 w-5 sm:h-9 sm:w-6 shrink-0 cursor-default touch-none place-items-center rounded text-muted-foreground/60 transition hover:text-ink"
     >
       <GripVertical className="size-4" />
     </button>

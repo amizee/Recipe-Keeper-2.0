@@ -2,8 +2,18 @@ import { useState } from "react";
 import { createFileRoute, Link, useBlocker, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
-import { IngredientEditor } from "@/components/ingredient-editor";
+import { EDITOR_CARD, IngredientEditor } from "@/components/ingredient-editor";
 import { StepsEditor } from "@/components/steps-editor";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { checkRecipeContent, toIngredientRows } from "@/lib/recipe-import";
@@ -20,7 +30,7 @@ function EditRecipePage() {
 
   return (
     <AppShell>
-      <div className="mx-auto w-full max-w-4xl px-5 pt-4 pb-16 lg:px-10 lg:pt-8">
+      <div className="mx-auto w-full max-w-4xl px-4 pt-3 pb-10 md:px-5 md:pt-4 md:pb-16 lg:px-10 lg:pt-8">
         {recipe ? (
           <EditRecipeForm key={recipe.id} recipe={recipe} />
         ) : isPending ? (
@@ -47,9 +57,12 @@ function EditRecipeForm({ recipe }: { recipe: Recipe }) {
   const updateRecipe = useUpdateRecipe();
   const navigate = useNavigate();
 
-  useBlocker({
-    shouldBlockFn: () => isChanged && !window.confirm("Leave without saving your changes?"),
+  // In-app navigation asks with the dialog below; closing or reloading the tab
+  // can only use the browser's own prompt.
+  const blocker = useBlocker({
+    shouldBlockFn: () => isChanged,
     enableBeforeUnload: () => isChanged,
+    withResolver: true,
   });
 
   const save = () => {
@@ -73,20 +86,47 @@ function EditRecipeForm({ recipe }: { recipe: Recipe }) {
 
   return (
     <>
+      <AlertDialog
+        open={blocker.status === "blocked"}
+        onOpenChange={(open) => {
+          if (!open) blocker.reset?.();
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Leave without saving?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Your changes to {recipe.title} haven't been saved and will be lost.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep editing</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => blocker.proceed?.()}
+              className="bg-accent text-accent-foreground hover:bg-accent/90"
+            >
+              Leave
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <Link
         to="/recipe/$id"
         params={{ id: recipe.id }}
-        className="inline-flex items-center gap-2 text-xs uppercase tracking-widest text-muted-foreground hover:text-ink mb-6"
+        className="inline-flex items-center gap-2 text-xs uppercase tracking-widest text-muted-foreground hover:text-ink mb-4 md:mb-6"
       >
         <ArrowLeft className="size-3.5" /> Back to recipe
       </Link>
-      <h1 className="font-display text-3xl lg:text-5xl font-medium tracking-tight mb-8 text-balance">
+      <h1 className="font-display text-xl md:text-3xl lg:text-5xl font-medium tracking-tight mb-5 md:mb-8 text-balance">
         Edit {recipe.title}
       </h1>
 
-      <fieldset disabled={updateRecipe.isPending} className="min-w-0 space-y-6">
-        <div className="rounded-2xl bg-card ring-1 ring-line p-5 lg:p-7">
-          <label htmlFor="recipe-description" className="font-display text-2xl block mb-4">
+      <fieldset disabled={updateRecipe.isPending} className="min-w-0 space-y-4 md:space-y-6">
+        <div className={EDITOR_CARD}>
+          <label
+            htmlFor="recipe-description"
+            className="font-display text-lg md:text-2xl block mb-2 md:mb-4"
+          >
             Description
           </label>
           <Textarea
@@ -96,7 +136,7 @@ function EditRecipeForm({ recipe }: { recipe: Recipe }) {
               setSubtitle(event.target.value);
               setIsChanged(true);
             }}
-            className="min-h-28"
+            className="min-h-24 md:min-h-28 field-sizing-content"
           />
         </div>
 
@@ -122,12 +162,15 @@ function EditRecipeForm({ recipe }: { recipe: Recipe }) {
         )}
 
         <div className="flex justify-end gap-3">
-          <Button variant="outline" className="h-11 px-6" asChild>
+          <Button variant="outline" className="max-sm:flex-1 h-11 px-6" asChild>
             <Link to="/recipe/$id" params={{ id: recipe.id }}>
               Cancel
             </Link>
           </Button>
-          <Button onClick={save} className="h-11 px-7 bg-ink text-bone hover:bg-ink/90">
+          <Button
+            onClick={save}
+            className="max-sm:flex-1 h-11 px-7 bg-ink text-bone hover:bg-ink/90"
+          >
             {updateRecipe.isPending ? (
               <>
                 <Loader2 className="animate-spin" /> Saving

@@ -259,8 +259,8 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
 
   return (
     <AppShell>
-      <div className="mx-auto w-full max-w-7xl px-5 pt-4 lg:px-10 lg:pt-8">
-        <div className="flex items-center justify-between gap-4 mb-6">
+      <div className="mx-auto w-full max-w-7xl px-4 pt-3 md:px-5 md:pt-4 lg:px-10 lg:pt-8">
+        <div className="flex items-center justify-between gap-4 mb-4 md:mb-6">
           <Link
             to="/library"
             className="inline-flex items-center gap-2 text-xs uppercase tracking-widest text-muted-foreground hover:text-ink"
@@ -282,13 +282,52 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-[420px_1fr] gap-8 lg:gap-16">
+        {/* On phones the sidebar dissolves (display: contents) so its parts can be
+            ordered around the recipe: title, photo, favourite/share, log cook,
+            scaling, the recipe itself, then cook notes. On wide screens it's a
+            normal sticky column in the same order. */}
+        <div className="flex flex-col gap-5 md:gap-8 lg:grid lg:grid-cols-[420px_1fr] lg:gap-16">
           {/* Sticky sidebar */}
-          <aside className="lg:sticky lg:top-24 lg:self-start space-y-6">
-            <div className="aspect-4/5 rounded-3xl overflow-hidden ring-1 ring-line bg-muted">
+          <aside className="contents lg:block lg:sticky lg:top-24 lg:self-start lg:space-y-6">
+            <div className="lg:hidden">
+              <RecipeHeading recipe={recipe} />
+            </div>
+
+            <div className="aspect-4/3 md:aspect-16/10 lg:aspect-4/5 rounded-2xl lg:rounded-3xl overflow-hidden ring-1 ring-line bg-muted">
               <RecipeImage src={recipe.image} alt={recipe.title} loading="eager" />
             </div>
 
+            {/* Quick actions stay by the photo, before the cooking starts. */}
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={() =>
+                  setFavourite.mutate({ id: recipe.id, isFavourite: !recipe.isFavourite })
+                }
+                aria-pressed={recipe.isFavourite}
+                className={`flex-1 h-11 rounded-xl bg-card ring-1 text-sm font-medium flex items-center justify-center gap-2 transition ${
+                  recipe.isFavourite
+                    ? "ring-accent/40 text-accent hover:ring-accent/60"
+                    : "ring-line hover:ring-ink/20"
+                }`}
+              >
+                <Heart className={`size-4 ${recipe.isFavourite ? "fill-current" : ""}`} />
+                {recipe.isFavourite ? "Favourited" : "Favourite"}
+              </button>
+              <ShareRecipeMenu
+                recipe={recipe}
+                className="w-full h-11 rounded-xl bg-card ring-1 ring-line text-sm font-medium flex items-center justify-center gap-2 hover:ring-ink/20 data-[state=open]:ring-ink/20 transition"
+              />
+            </div>
+            {setFavourite.error && (
+              <p className="-mt-3 text-xs text-red-600">
+                Couldn't update favourite: {setFavourite.error.message}
+              </p>
+            )}
+
+            <LogCookDialog recipeId={recipe.id} recipeTitle={recipe.title} />
+
+            {/* Scaling sits right above the ingredients it changes. */}
             <div>
               <label className="text-[10px] uppercase tracking-[0.25em] font-semibold text-muted-foreground block mb-3">
                 Scaling
@@ -317,7 +356,8 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
               </div>
             </div>
 
-            <div>
+            {/* After the recipe, write down what changed. */}
+            <div className="order-2 lg:order-none mt-2">
               <div className="flex items-center justify-between mb-3">
                 <label className="text-[10px] uppercase tracking-[0.25em] font-semibold text-muted-foreground">
                   Cook notes
@@ -374,67 +414,19 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
                 ))}
               </ul>
             </div>
-
-            <LogCookDialog recipeId={recipe.id} recipeTitle={recipe.title} />
-
-            <div className="flex gap-3">
-              <button
-                type="button"
-                onClick={() =>
-                  setFavourite.mutate({ id: recipe.id, isFavourite: !recipe.isFavourite })
-                }
-                aria-pressed={recipe.isFavourite}
-                className={`flex-1 h-11 rounded-xl bg-card ring-1 text-sm font-medium flex items-center justify-center gap-2 transition ${
-                  recipe.isFavourite
-                    ? "ring-accent/40 text-accent hover:ring-accent/60"
-                    : "ring-line hover:ring-ink/20"
-                }`}
-              >
-                <Heart className={`size-4 ${recipe.isFavourite ? "fill-current" : ""}`} />
-                {recipe.isFavourite ? "Favourited" : "Favourite"}
-              </button>
-              <ShareRecipeMenu
-                recipe={recipe}
-                className="w-full h-11 rounded-xl bg-card ring-1 ring-line text-sm font-medium flex items-center justify-center gap-2 hover:ring-ink/20 data-[state=open]:ring-ink/20 transition"
-              />
-            </div>
-            {setFavourite.error && (
-              <p className="-mt-3 text-xs text-red-600">
-                Couldn't update favourite: {setFavourite.error.message}
-              </p>
-            )}
           </aside>
 
           {/* Content */}
-          <article className="max-w-[64ch]">
-            <p className="text-[11px] uppercase tracking-[0.25em] text-accent mb-3">
-              {recipe.source &&
-                (recipe.sourceUrl ? (
-                  <a
-                    href={recipe.sourceUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="underline-offset-4 hover:underline"
-                    title="Open the original recipe"
-                  >
-                    {recipe.source}
-                  </a>
-                ) : (
-                  recipe.source
-                ))}
-              {recipe.source && " · "}
-              {[recipe.time, `cooked ${recipe.cookedTimes}×`].filter(Boolean).join(" · ")}
-            </p>
-            <h1 className="font-display text-4xl lg:text-6xl font-medium leading-[1.05] tracking-tight mb-5 text-balance">
-              {recipe.title}
-            </h1>
-            <p className="text-lg text-muted-foreground mb-12 leading-relaxed text-pretty">
-              {recipe.subtitle}
-            </p>
+          {/* Full width like the rest of the single column below lg; capped at a
+              readable width beside the sidebar. */}
+          <article className="order-1 lg:order-none w-full lg:max-w-[64ch]">
+            <div className="hidden lg:block">
+              <RecipeHeading recipe={recipe} />
+            </div>
 
-            <div className="space-y-12">
+            <div className="space-y-8 md:space-y-12">
               <section>
-                <h3 className="font-display text-xl font-medium mb-6 flex items-baseline gap-3">
+                <h3 className="font-display text-xl font-medium mb-4 md:mb-6 flex items-baseline gap-3">
                   Ingredients
                   <span className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
                     for {servings}
@@ -495,8 +487,8 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
               </section>
 
               <section>
-                <h3 className="font-display text-xl font-medium mb-6">Preparation</h3>
-                <ol className="space-y-2">
+                <h3 className="font-display text-xl font-medium mb-3 md:mb-6">Preparation</h3>
+                <ol className="space-y-1 md:space-y-2">
                   {recipe.steps.map((step: string, i: number) => {
                     const isActive = activeStep === i;
                     return (
@@ -504,7 +496,11 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
                         <button
                           type="button"
                           onClick={() => setActiveStep(isActive ? null : i)}
-                          className={`w-full text-left flex gap-4 p-4 -mx-4 rounded-xl transition ${
+                          // Below lg the column nearly fills the screen, so the box stays
+                          // inside it. On lg it hangs out evenly on both sides, so the
+                          // text lines up with the heading; the width grows by the same
+                          // amount the margins pull it out, or it would only shift left.
+                          className={`w-full text-left flex gap-3 md:gap-4 p-3 md:p-4 lg:-mx-4 lg:w-[calc(100%+2rem)] rounded-xl transition ${
                             isActive ? "bg-accent-soft ring-1 ring-accent/30" : "hover:bg-muted/60"
                           }`}
                           aria-pressed={isActive}
@@ -554,5 +550,37 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
         </div>
       </div>
     </AppShell>
+  );
+}
+
+/** Source, time and cook count, then the title and description. */
+function RecipeHeading({ recipe }: { recipe: Recipe }) {
+  return (
+    <>
+      <p className="text-[10px] md:text-[11px] uppercase tracking-[0.25em] text-accent mb-2 md:mb-3">
+        {recipe.source &&
+          (recipe.sourceUrl ? (
+            <a
+              href={recipe.sourceUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline-offset-4 hover:underline"
+              title="Open the original recipe"
+            >
+              {recipe.source}
+            </a>
+          ) : (
+            recipe.source
+          ))}
+        {recipe.source && " · "}
+        {[recipe.time, `cooked ${recipe.cookedTimes}×`].filter(Boolean).join(" · ")}
+      </p>
+      <h1 className="font-display text-3xl md:text-4xl lg:text-6xl font-medium leading-[1.05] tracking-tight mb-3 md:mb-5 text-balance">
+        {recipe.title}
+      </h1>
+      <p className="text-[15px] md:text-lg text-muted-foreground lg:mb-12 leading-relaxed text-pretty">
+        {recipe.subtitle}
+      </p>
+    </>
   );
 }
