@@ -249,6 +249,9 @@ function parseJsonLenient(text: string): unknown {
     return JSON.parse(text);
   } catch {
     try {
+      // Raw control characters (e.g. a literal newline inside a string) are
+      // invalid JSON, and some sites emit them; matching them is the point here.
+      // eslint-disable-next-line no-control-regex
       return JSON.parse(text.replace(/[\u0000-\u001f]+/g, " "));
     } catch {
       return undefined;
