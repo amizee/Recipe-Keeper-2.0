@@ -32,7 +32,8 @@ const CORS_HEADERS = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const MAX_HTML_BYTES = 1_500_000;
+// Some big recipe sites (e.g. Bon Appétit) serve pages over 1.5 MB.
+const MAX_HTML_BYTES = 3_000_000;
 
 /** An error whose message is safe to show the user, with the HTTP status to answer with. */
 class ImportError extends Error {
@@ -185,8 +186,9 @@ function parseRecipeFromHtml(html: string, sourceUrl: string): DraftResponse {
 }
 
 function parseFromJsonLd(html: string) {
+  // The quotes around the type are optional: some sites (e.g. Yoast SEO's minified output) leave them out.
   const blocks = Array.from(
-    html.matchAll(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi),
+    html.matchAll(/<script[^>]*type=["']?application\/ld\+json["']?[^>]*>([\s\S]*?)<\/script>/gi),
   ).map((match) => match[1]);
 
   const candidates: Record<string, unknown>[] = [];
@@ -194,12 +196,9 @@ function parseFromJsonLd(html: string) {
   const nodesById: NodeIndex = new Map();
 
   for (const block of blocks) {
-    try {
-      const data = JSON.parse(block.trim());
-      collectJsonLdRecipes(data, candidates, nodesById);
-    } catch {
-      // Ignore malformed JSON-LD blocks and continue.
-    }
+    const data = parseJsonLenient(block.trim());
+    // Malformed blocks are skipped; another may still hold the recipe.
+    if (data !== undefined) collectJsonLdRecipes(data, candidates, nodesById);
   }
 
   if (candidates.length === 0) {
@@ -208,10 +207,12 @@ function parseFromJsonLd(html: string) {
 
   const recipe = candidates[0];
   const title = toSingleString(recipe.name);
-  const ingredientValues = toStringArray(recipe.recipeIngredient);
+  const { items: ingredientValues, sections: inlineSections } = splitInlineHeadings(
+    toStringArray(recipe.recipeIngredient),
+  );
   const ingredients = parseIngredientStrings(
     ingredientValues,
-    findIngredientSections(html, ingredientValues, title),
+    inlineSections ?? findIngredientSections(html, ingredientValues, title),
   );
 
   return {
@@ -235,6 +236,24 @@ function parseFromJsonLd(html: string) {
     steps: parseJsonLdInstructions(recipe.recipeInstructions),
     warnings: [],
   };
+}
+
+/**
+ * JSON.parse, but also accepts raw line breaks and tabs inside strings, which
+ * some sites leave in their recipe data (strict JSON requires "\\n"). Outside
+ * strings they're just whitespace, so swapping them for spaces is safe.
+ * Returns undefined when the text can't be read either way.
+ */
+function parseJsonLenient(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    try {
+      return JSON.parse(text.replace(/[\u0000-\u001f]+/g, " "));
+    } catch {
+      return undefined;
+    }
+  }
 }
 
 type NodeIndex = Map<string, Record<string, unknown>>;
@@ -293,40 +312,129 @@ function extractRecipeNotes(html: string): string {
   return sanitizeMultiline(content.replace(/<br\s*\/?\s*>|<\/(?:p|li|span)>/gi, "\n"));
 }
 
+/**
+ * Recipes marked up with itemprop attributes instead of JSON-LD, such as
+ * Smitten Kitchen (Jetpack's recipe block) and Nigella's community recipes.
+ */
 function parseFromMicrodata(html: string) {
-  const ingredientValues = Array.from(
-    html.matchAll(/itemprop=["']recipeIngredient["'][^>]*>([\s\S]*?)<\//gi),
-  ).map((match) => sanitize(match[1]));
+  const { items: ingredientValues, sections: inlineSections } = splitInlineHeadings(
+    elementsInner(html, itempropOpenTag("recipeIngredient")).map(sanitize),
+  );
 
-  const stepValues = Array.from(
-    html.matchAll(/itemprop=["'](?:recipeInstructions|text)["'][^>]*>([\s\S]*?)<\//gi),
-  )
-    .map((match) => sanitize(match[1]))
-    .filter(Boolean);
+  // The instructions are one element holding every step, or one element per step.
+  // Jetpack's recipe block leaves the itemprop off, so its class is the fallback.
+  let instructionBlocks = elementsInner(html, itempropOpenTag("recipeInstructions"));
+  if (instructionBlocks.length === 0) {
+    instructionBlocks = elementsInner(html, classOpenTag("jetpack-recipe-directions"));
+  }
+  const stepValues = instructionBlocks.flatMap(splitIntoLines);
 
   if (ingredientValues.length === 0 && stepValues.length === 0) {
     return null;
   }
 
   const title =
-    extractMetaContent(html, "property", "og:title") || extractTagContent(html, "title") || "";
+    firstItemprop(html, "name") ||
+    stripSiteSuffix(extractMetaContent(html, "property", "og:title")) ||
+    stripSiteSuffix(extractTagContent(html, "title"));
 
   return {
     title,
-    subtitle: extractMetaContent(html, "name", "description"),
-    source: "Imported from URL",
-    imageUrl: extractMetaContent(html, "property", "og:image"),
-    time: "",
-    baseServings: "4",
-    category: "",
+    subtitle: firstItemprop(html, "description") || extractMetaContent(html, "name", "description"),
+    source:
+      extractMetaContent(html, "property", "og:site_name") ||
+      firstItemprop(html, "author") ||
+      "Imported from URL",
+    imageUrl:
+      itempropAttribute(html, "image", "src|content") ||
+      extractMetaContent(html, "property", "og:image"),
+    time: normalizeDuration(
+      itempropAttribute(html, "totalTime", "datetime|content"),
+      itempropAttribute(html, "prepTime", "datetime|content"),
+      itempropAttribute(html, "cookTime", "datetime|content"),
+    ),
+    baseServings: firstItemprop(html, "recipeYield") || "4",
+    category: firstItemprop(html, "recipeCategory"),
     note: "",
     ingredients: parseIngredientStrings(
       ingredientValues,
-      findIngredientSections(html, ingredientValues, title),
+      inlineSections ?? findIngredientSections(html, ingredientValues, title),
     ),
     steps: stepValues,
     warnings: [],
   };
+}
+
+/** Matches the opening tag of an element with this itemprop; group 1 is the tag name. */
+function itempropOpenTag(prop: string) {
+  return new RegExp(String.raw`<([a-z][a-z0-9]*)\b[^>]*\bitemprop=["']${prop}["'][^>]*>`, "gi");
+}
+
+/** Matches the opening tag of an element with this class; group 1 is the tag name. */
+function classOpenTag(className: string) {
+  return new RegExp(
+    String.raw`<([a-z][a-z0-9]*)\b[^>]*\bclass=["'][^"']*\b${className}\b[^"']*["'][^>]*>`,
+    "gi",
+  );
+}
+
+// Elements that never have a closing tag.
+const VOID_TAGS = new Set(["meta", "img", "link", "br", "hr", "input", "source"]);
+
+/**
+ * The inner HTML of every element whose opening tag `openTag` matches (group 1
+ * must be the tag name), up to its own closing tag, so nested tags of the same
+ * name don't cut it short. Void elements such as <meta> give "".
+ */
+function elementsInner(html: string, openTag: RegExp): string[] {
+  const results: string[] = [];
+  for (const match of html.matchAll(openTag)) {
+    const tag = match[1].toLowerCase();
+    const start = (match.index ?? 0) + match[0].length;
+    if (VOID_TAGS.has(tag) || match[0].endsWith("/>")) {
+      results.push("");
+      continue;
+    }
+    const tags = new RegExp(String.raw`<(\/?)${tag}\b[^>]*>`, "gi");
+    tags.lastIndex = start;
+    let depth = 1;
+    let end = html.length;
+    for (let next = tags.exec(html); next; next = tags.exec(html)) {
+      depth += next[1] ? -1 : 1;
+      if (depth === 0) {
+        end = next.index;
+        break;
+      }
+    }
+    results.push(html.slice(start, end));
+  }
+  return results;
+}
+
+/** The text of the first element with this itemprop, or "". */
+function firstItemprop(html: string, prop: string) {
+  return sanitize(elementsInner(html, itempropOpenTag(prop))[0] ?? "");
+}
+
+/** An attribute (e.g. "datetime|content") of the first element with this itemprop, or "". */
+function itempropAttribute(html: string, prop: string, attributes: string) {
+  const openTag = html.match(itempropOpenTag(prop))?.[0] ?? "";
+  const value = openTag.match(new RegExp(String.raw`\b(?:${attributes})=["']([^"']+)["']`, "i"));
+  return value ? sanitize(value[1]) : "";
+}
+
+/** One line per paragraph, list item or line break, without empty ones. */
+function splitIntoLines(innerHtml: string): string[] {
+  return innerHtml
+    .replace(/<br\s*\/?\s*>|<\/(?:p|li|div|h[1-6])>/gi, "\n")
+    .split("\n")
+    .map(sanitize)
+    .filter(Boolean);
+}
+
+/** "Double Chocolate Layer Cake | Community Recipes | Nigella" → "Double Chocolate Layer Cake" */
+function stripSiteSuffix(title: string) {
+  return title.split(/\s+[|–—]\s+/)[0].trim();
 }
 
 function parseFromMetaFallback(html: string) {
@@ -453,14 +561,27 @@ const UNITS = [
   "sheets?",
   "cm",
   "inch(?:es)?",
+  // "1/2 c. sugar". Last, so "cans" and "cups" are tried first.
+  "c",
 ].join("|");
 
 const QTY = String.raw`\d+\s+\d+\/\d+|\d+\/\d+|\d+(?:\.\d+)?`;
 const UNIT = String.raw`(?:${UNITS})\.?(?![a-z])`;
 
-// "2 1/2 cups flour", "250g macaroni", "2-3 cloves garlic"
+// "2 1/2 cups flour", "250g macaroni", "2-3 cloves garlic", "1 (12-ounce) can milk".
+// Groups: 1 quantity, 2 a size in brackets before the unit, 3 unit, 4 the rest.
 const INGREDIENT_PATTERN = new RegExp(
-  String.raw`^(${QTY})(?:\s*(?:-|–|to)\s*(?:${QTY}))?\s*(${UNIT})?\s*(.*)$`,
+  String.raw`^(${QTY})(?:\s*(?:-|–|to)\s*(?:${QTY}))?\s*(\([^()]*\))?\s*(${UNIT})?\s*(.*)$`,
+  "i",
+);
+// "1 x 400g tin of tomatoes": the "x 400g" is the size of each.
+const TIMES_SIZE_PATTERN = new RegExp(
+  String.raw`^(${QTY})\s*[x×]\s*(\d+(?:[.,]\d+)?\s*(?:${UNITS})\.?)\s+`,
+  "i",
+);
+// Amount written after the name, as GialloZafferano does: "Mascarpone cheese 2.2 lbs", "Eggs 8".
+const TRAILING_AMOUNT_PATTERN = new RegExp(
+  String.raw`^(.*?[^\d\s/])\s+(${QTY})\s*(${UNIT})?$`,
   "i",
 );
 // The same amount in another unit right after the first: "/ 8 oz" or "(15g)".
@@ -482,12 +603,21 @@ const UNICODE_FRACTIONS: Record<string, string> = {
   "⅞": "7/8",
 };
 
-// A list item's own text, a heading, or a WP Recipe Maker group name (any tag).
+// One piece of the page's ingredient list, in the order tried:
+// - a group name marked by its class, in any tag: WP Recipe Maker's
+//   "wprm-recipe-ingredient-group-name", Dotdash Meredith's
+//   "…structured-ingredients__list-heading" (Simply Recipes, Allrecipes, Serious Eats)
+// - a heading tag
+// - a short paragraph right before a list, used as its title (King Arthur: <p>Dough</p><ul>)
+// - an ingredient written as a paragraph instead of a list item (Food Network)
+// - a list item's own text
 const LIST_TOKEN_PATTERN = new RegExp(
   [
-    String.raw`<li\b[^>]*>(?<item>(?:(?!<\/?(?:li|h[2-6])\b)[\s\S])*)`,
+    String.raw`<(?<groupTag>[a-z][a-z0-9]*)\b[^>]*\bclass=["'][^"']*\b[\w-]*ingredient[\w-]*(?:group-name|heading|header|subhead)[\w-]*[^>]*>(?<group>[\s\S]*?)<\/\k<groupTag>>`,
     String.raw`<(?<tag>h[2-6])\b[^>]*>(?<heading>[\s\S]*?)<\/\k<tag>>`,
-    String.raw`<(?<groupTag>[a-z]+)\b[^>]*\bwprm-recipe-ingredient-group-name\b[^>]*>(?<group>[\s\S]*?)<\/\k<groupTag>>`,
+    String.raw`<(?<listTitleTag>p)\b[^>]*>(?<listTitle>(?:(?!<\/?p\b)[^]){1,120}?)<\/p>\s*(?=<(?:ul|ol)\b)`,
+    String.raw`<p\b[^>]*\bclass=["'][^"']*\bingredient[^"']*["'][^>]*>(?<paragraphItem>[\s\S]*?)<\/p>`,
+    String.raw`<li\b[^>]*>(?<item>(?:(?!<\/?(?:li|h[2-6])\b)[\s\S])*)`,
   ].join("|"),
   "gi",
 );
@@ -508,12 +638,13 @@ function findIngredientSections(html: string, items: string[], title: string): s
   let heading: Heading = { text: "", tag: "" };
   const body = html.replace(/<(script|style)\b[\s\S]*?<\/\1>|<!--[\s\S]*?-->/gi, "");
   for (const { groups } of body.matchAll(LIST_TOKEN_PATTERN)) {
-    if (groups?.item !== undefined) {
-      listed.push({ key: toMatchKey(groups.item), heading });
+    const item = groups?.item ?? groups?.paragraphItem;
+    if (item !== undefined) {
+      listed.push({ key: toMatchKey(item), heading });
     } else {
       heading = {
-        text: cleanHeading(groups?.heading ?? groups?.group ?? ""),
-        tag: (groups?.tag ?? groups?.groupTag ?? "").toLowerCase(),
+        text: cleanHeading(groups?.heading ?? groups?.group ?? groups?.listTitle ?? ""),
+        tag: (groups?.tag ?? groups?.groupTag ?? groups?.listTitleTag ?? "").toLowerCase(),
       };
     }
   }
@@ -522,42 +653,149 @@ function findIngredientSections(html: string, items: string[], title: string): s
   // an earlier list elsewhere on the page may mention one of them too.
   let best: { span: number; headings: Heading[] } | null = null;
   for (let start = 0; start < listed.length; start++) {
-    if (listed[start].key !== wanted[0]) continue;
+    if (!isSameIngredient(listed[start].key, wanted[0])) continue;
 
     const headings: Heading[] = [];
     let end = start;
     for (; end < listed.length && headings.length < wanted.length; end++) {
-      if (listed[end].key === wanted[headings.length]) headings.push(listed[end].heading);
+      if (isSameIngredient(listed[end].key, wanted[headings.length])) {
+        headings.push(listed[end].heading);
+      }
     }
     if (headings.length < wanted.length) break;
     if (!best || end - start < best.span) best = { span: end - start, headings };
   }
-  if (!best) return [];
+  const headings = best?.headings ?? findLooselyMatchingRun(listed, wanted);
+  if (!headings) return [];
 
   // The first heading may belong to the page rather than the list, such as
   // "Ingredients" or a "Nutrition" tab. A real subheading uses the same tag as the rest.
-  const first = best.headings[0];
-  const next = best.headings.find((other) => other !== first);
+  const first = headings[0];
+  const next = headings.find((other) => other !== first);
   const isPageHeading =
     first.tag !== next?.tag ||
-    /^ingredients\b/i.test(first.text) ||
+    /^ingredients$/i.test(first.text) ||
     toMatchKey(first.text) === toMatchKey(title);
-  const sections = best.headings.map((h) => (isPageHeading && h === first ? "" : h.text));
+  const sections = headings.map((h) => (isPageHeading && h === first ? "" : h.text));
 
   return new Set(sections).size > 1 ? sections : [];
 }
 
-/** Letters and digits only, so checkboxes, brackets and "½" vs "1/2" don't matter. */
+/** Share of ingredients that must line up for findLooselyMatchingRun to trust a run. */
+const LOOSE_MATCH_SHARE = 0.7;
+
+/**
+ * Fallback for when not every ingredient can be found: some sites word a few
+ * differently on the page than in their recipe data ("finely grated carrots" vs
+ * "carrots, finely grated"). Looks for a run of consecutive page items exactly as
+ * long as the ingredient list in which most of them line up one-to-one, and
+ * returns their headings. Null when no run is convincing enough.
+ */
+function findLooselyMatchingRun(
+  listed: { key: string; heading: Heading }[],
+  wanted: string[],
+): Heading[] | null {
+  const needed = Math.ceil(wanted.length * LOOSE_MATCH_SHARE);
+  if (wanted.length < 3) return null;
+
+  let best: { start: number; hits: number } | null = null;
+  for (let start = 0; start + wanted.length <= listed.length; start++) {
+    let hits = 0;
+    for (let i = 0; i < wanted.length; i++) {
+      if (isSameIngredient(listed[start + i].key, wanted[i])) hits++;
+    }
+    if (hits >= needed && (!best || hits > best.hits)) best = { start, hits };
+  }
+  return best
+    ? listed.slice(best.start, best.start + wanted.length).map((entry) => entry.heading)
+    : null;
+}
+
+/**
+ * Whether an item on the page is this ingredient from the recipe data. The page
+ * may add a note the data leaves out, such as "8 oz chashu (see how to make it)",
+ * so it only has to start with the data's text. Very short keys must match
+ * exactly, so "salt" doesn't match "salted butter".
+ */
+function isSameIngredient(pageKey: string, dataKey: string) {
+  return pageKey === dataKey || (dataKey.length >= 8 && pageKey.startsWith(dataKey));
+}
+
+// Spellings of a unit that a site may use in its recipe data and on the page
+// interchangeably, such as "1 Tbsp" in the data and "1 tablespoon" in the list.
+const UNIT_SPELLINGS: [RegExp, string][] = [
+  [/\b(?:tablespoons?|tbsps?|tbls?|tbs)\b/g, "tbsp"],
+  [/\b(?:teaspoons?|tsps?)\b/g, "tsp"],
+  [/\b(?:ounces?|ozs?)\b/g, "oz"],
+  [/\b(?:pounds?|lbs?)\b/g, "lb"],
+  [/\b(?:kilograms?|kgs?)\b/g, "kg"],
+  [/\b(?:grams?|gr)\b/g, "g"],
+  [/\b(?:millilit(?:re|er)s?|mls?)\b/g, "ml"],
+  [/\b(?:lit(?:re|er)s?)\b/g, "l"],
+  [/\b(?:cups?)\b/g, "cup"],
+];
+
+/**
+ * Letters and digits only, so checkboxes, brackets and "½" vs "1/2" don't
+ * matter, with each unit spelled one way.
+ */
 function toMatchKey(value: string) {
-  return sanitize(value)
-    .normalize("NFKD")
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]/gu, "");
+  let key = sanitize(value).normalize("NFKD").toLowerCase();
+  for (const [pattern, unit] of UNIT_SPELLINGS) key = key.replace(pattern, unit);
+  return key.replace(/[^\p{L}\p{N}]/gu, "");
 }
 
 /** "Graham Cracker Crust¹:" → "Graham Cracker Crust" */
 function cleanHeading(value: string) {
   return sanitize(value).replace(/[\s:*¹²³⁴-⁹]+$/, "");
+}
+
+/**
+ * Whether a line in the ingredient list is really a group name, as some sites
+ * (Taste of Home, Jamie Oliver) write them into the recipe data: "FROSTING:" or
+ * "TIKKA MASALA PASTE". It has no numbers, and ends with a colon or is two or
+ * more words in capitals.
+ */
+function isInlineHeading(line: string) {
+  const text = sanitize(line);
+  if (!text || text.length > 50 || /\d/.test(text)) return false;
+  if (text.endsWith(":")) return true;
+  const letters = text.replace(/[^\p{L}]/gu, "");
+  const isCapitals =
+    letters.length >= 3 && letters === letters.toUpperCase() && letters !== letters.toLowerCase();
+  return isCapitals && text.split(/\s+/).length >= 2;
+}
+
+/**
+ * Takes group names written into the ingredient list out of it. `sections` is
+ * each remaining item's group name, or null when the list has none, so the
+ * page's own subheadings can be looked for instead.
+ */
+function splitInlineHeadings(values: string[]): { items: string[]; sections: string[] | null } {
+  if (!values.some(isInlineHeading)) return { items: values, sections: null };
+
+  const items: string[] = [];
+  const sections: string[] = [];
+  let current = "";
+  for (const value of values) {
+    if (isInlineHeading(value)) {
+      const name = cleanHeading(value);
+      // "TIKKA MASALA PASTE" → "Tikka Masala Paste"
+      current = name === name.toUpperCase() ? capitalizeWords(name.toLowerCase()) : name;
+    } else {
+      items.push(value);
+      sections.push(current);
+    }
+  }
+  return { items, sections };
+}
+
+/** "for the topping" → "For The Topping" */
+function capitalizeWords(value: string) {
+  return value.replace(
+    /(^|[\s(/-])(\p{L})/gu,
+    (_, before: string, letter: string) => before + letter.toLocaleUpperCase(),
+  );
 }
 
 /** `sections` holds the subheading of each item, or is empty when there are none. */
@@ -569,23 +807,38 @@ function parseIngredientStrings(items: string[], sections: string[]): DraftIngre
     }))
     .filter(({ text }) => Boolean(text))
     .map(({ text, section }) => {
-      const match = text.match(INGREDIENT_PATTERN);
-      if (!match || !match[3]) {
+      const match = text.replace(TIMES_SIZE_PATTERN, "$1 ($2) ").match(INGREDIENT_PATTERN);
+      if (!match || !match[4]) {
+        const trailing = text.match(TRAILING_AMOUNT_PATTERN);
+        if (trailing) {
+          return {
+            name: cleanIngredientName(trailing[1]),
+            qty: parseQuantity(trailing[2]),
+            unit: trailing[3] ? trailing[3].replace(/\.$/, "") : "",
+            section,
+          };
+        }
         return { name: cleanIngredientName(text), qty: "1", unit: "", section };
       }
 
-      let rest = match[3];
-      if (match[2]) {
-        rest = rest.replace(ALT_MEASURE_PATTERN, "");
-      }
+      const [, qty, size = "", unitMatch = "", restMatch] = match;
+      let unit = unitMatch.replace(/\.$/, "");
+      let rest = unit ? restMatch.replace(ALT_MEASURE_PATTERN, "") : restMatch;
       rest = rest.replace(/^of\s+/i, "");
+      // A size before the unit goes after the name: "evaporated milk (12-ounce)".
+      if (size) rest = `${rest} ${size}`;
+      // "2 cloves (optional)": the unit word was the ingredient itself.
+      if (
+        unit &&
+        !cleanIngredientName(rest)
+          .replace(/\([^()]*\)/g, "")
+          .trim()
+      ) {
+        rest = `${unit} ${rest}`;
+        unit = "";
+      }
 
-      return {
-        qty: parseQuantity(match[1]),
-        unit: match[2] ? match[2].replace(/\.$/, "") : "",
-        name: cleanIngredientName(rest),
-        section,
-      };
+      return { qty: parseQuantity(qty), unit, name: cleanIngredientName(rest), section };
     });
 }
 
@@ -769,11 +1022,18 @@ function extractServings(value: unknown): string {
   return "4";
 }
 
+/**
+ * The number of servings in a yield. Prefers the number next to "servings",
+ * so "1 double-crust pie, 8 serving(s)" gives 8, not 1.
+ */
 function normalizeServings(value: string) {
-  const match = value.match(/\d+/);
+  const match =
+    value.match(/(\d+)\s*(?:servings?|people|portions|persons)\b/i) ??
+    value.match(/\bserves:?\s*(\d+)/i) ??
+    value.match(/(\d+)/);
   if (!match) return "4";
 
-  const parsed = Number.parseInt(match[0], 10);
+  const parsed = Number.parseInt(match[1], 10);
   if (!Number.isFinite(parsed) || parsed < 1) {
     return "4";
   }
@@ -821,15 +1081,24 @@ function normalizeDuration(total: string, prep: string, cook: string): string {
   return isoDurationToMinutes(total) === null ? total : "";
 }
 
+// An ISO 8601 duration. Besides "PT1H10M" this accepts the long form some sites
+// use, with years, months and fractional seconds: "P0Y0M0DT1H25M0.000S" (Food Network).
+const ISO_DURATION_PATTERN = new RegExp(
+  String.raw`^P(?:(\d+)Y)?(?:(\d+)M)?(?:(\d+)W)?(?:(\d+)D)?` +
+    String.raw`(?:T(?:(\d+(?:\.\d+)?)H)?(?:(\d+(?:\.\d+)?)M)?(?:\d+(?:\.\d+)?S)?)?$`,
+  "i",
+);
+
 /** "PT1H10M" → 70. Returns null for anything that isn't an ISO 8601 duration. */
 function isoDurationToMinutes(value: string): number | null {
-  const match = value
-    .trim()
-    .match(/^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:\d+(?:\.\d+)?S)?)?$/i);
+  const match = value.trim().match(ISO_DURATION_PATTERN);
   if (!match) return null;
 
-  const [, days = "0", hours = "0", minutes = "0"] = match;
-  return Number(days) * 1440 + Number(hours) * 60 + Number(minutes);
+  // Years and months are always 0 in recipes, and have no fixed length anyway.
+  const [, , , weeks = "0", days = "0", hours = "0", minutes = "0"] = match;
+  const total =
+    Number(weeks) * 7 * 1440 + Number(days) * 1440 + Number(hours) * 60 + Number(minutes);
+  return Math.round(total);
 }
 
 function formatMinutes(total: number) {
@@ -852,6 +1121,7 @@ const NAMED_ENTITIES: Record<string, string> = {
   hellip: "…",
   deg: "°",
   times: "×",
+  frasl: "⁄",
   frac12: "½",
   frac14: "¼",
   frac34: "¾",
