@@ -12,8 +12,8 @@ import { isPublicPath, loginSearch, useAuth } from "@/lib/auth";
 export function AuthGate({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
   const navigate = useNavigate();
-  const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const href = useRouterState({ select: (s) => s.location.href });
+  const pathname = useRouterState({ select: (s) => (s.resolvedLocation ?? s.location).pathname });
+  const href = useRouterState({ select: (s) => (s.resolvedLocation ?? s.location).href });
   const wasSignedIn = useRef(false);
 
   const isHome = pathname === "/";
