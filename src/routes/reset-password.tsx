@@ -1,10 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Loader2 } from "lucide-react";
-import { AuthLayout, FormMessage } from "@/components/auth-layout";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { ArrowLeft } from "lucide-react";
+import { AuthField, AuthLayout, AuthSubmit, FormMessage } from "@/components/auth-layout";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabase/client";
 
@@ -35,10 +32,13 @@ function ResetPasswordPage() {
     return (
       <AuthLayout
         title="Link expired"
-        description="This reset link is invalid or was already used."
+        description="This reset link is invalid or was already used. Ask for a new one from the sign in page."
       >
-        <Link to="/login" className="text-sm font-medium underline underline-offset-4">
-          Back to sign in
+        <Link
+          to="/login"
+          className="inline-flex items-center gap-2 h-12 px-6 rounded-full bg-ink text-bone text-sm font-medium shadow-sm shadow-ink/10 transition duration-200 ease-out hover:-translate-y-0.5 hover:shadow-lg hover:shadow-ink/20 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+        >
+          <ArrowLeft className="size-4" /> Back to sign in
         </Link>
       </AuthLayout>
     );
@@ -46,28 +46,21 @@ function ResetPasswordPage() {
 
   return (
     <AuthLayout title="New password" description="Choose a new password for your account.">
-      <form onSubmit={submit} className="space-y-4">
-        <div className="space-y-2">
-          <Label htmlFor="password">New password</Label>
-          <Input
-            id="password"
-            type="password"
-            autoComplete="new-password"
-            required
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            className="h-11"
-          />
-        </div>
+      <form onSubmit={submit} className="space-y-5">
+        <AuthField
+          id="password"
+          label="New password"
+          type="password"
+          autoComplete="new-password"
+          value={password}
+          onChange={setPassword}
+        />
         {error && <FormMessage kind="error">{error}</FormMessage>}
-        <Button
-          type="submit"
-          disabled={busy || loading}
-          className="w-full h-11 bg-ink text-bone hover:bg-ink/90"
-        >
-          {busy && <Loader2 className="animate-spin" />}
-          Save password
-        </Button>
+        <div className="pt-1">
+          <AuthSubmit busy={busy} disabled={busy || loading}>
+            Save password
+          </AuthSubmit>
+        </div>
       </form>
     </AuthLayout>
   );
