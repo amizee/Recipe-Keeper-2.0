@@ -10,7 +10,7 @@ import { isPublicPath, loginSearch, useAuth } from "@/lib/auth";
  * itself is protected by the row level security policies in supabase/migrations.
  */
 export function AuthGate({ children }: { children: ReactNode }) {
-  const { user, loading } = useAuth();
+  const { user, loading, signingOut } = useAuth();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => (s.resolvedLocation ?? s.location).pathname });
   const href = useRouterState({ select: (s) => (s.resolvedLocation ?? s.location).href });
@@ -35,17 +35,25 @@ export function AuthGate({ children }: { children: ReactNode }) {
     else navigate({ to: "/login", search: loginSearch(href), replace: true });
   }, [loading, user, allowed, href, navigate]);
 
+  if (signingOut) return <Spinner label="Signing out" />;
   if (loading && !isPublicPath(pathname)) return <Spinner />;
   if (!user && isHome) return <Welcome />;
   if (!allowed) return <Spinner />;
   return children;
 }
 
-function Spinner() {
+function Spinner({ label }: { label?: string }) {
   return (
-    <div className="min-h-screen grid place-items-center bg-background" role="status">
+    <div
+      className="min-h-screen flex flex-col items-center justify-center gap-3 bg-background animate-in fade-in duration-200"
+      role="status"
+    >
       <Loader2 className="size-6 animate-spin text-muted-foreground" />
-      <span className="sr-only">Loading</span>
+      {label ? (
+        <span className="text-sm text-muted-foreground">{label}…</span>
+      ) : (
+        <span className="sr-only">Loading</span>
+      )}
     </div>
   );
 }
