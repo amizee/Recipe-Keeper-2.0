@@ -25,6 +25,19 @@
     }
   }
 
+  /* The welcome headline's hand-drawn underline draws itself in. */
+  --animate-draw-line: draw-line 0.7s 0.25s ease-out both;
+  @keyframes draw-line {
+    from {
+      stroke-dasharray: 1;
+      stroke-dashoffset: 1;
+    }
+    to {
+      stroke-dasharray: 1;
+      stroke-dashoffset: 0;
+    }
+  }
+
   --font-serif: "Newsreader", ui-serif, Georgia, serif;
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
 

@@ -1,10 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
-import { ArrowLeft, Loader2 } from "lucide-react";
-import { AuthLayout, FormMessage } from "@/components/auth-layout";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { AuthField, AuthLayout, AuthSubmit, FormMessage } from "@/components/auth-layout";
 import { safeRedirect, useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabase/client";
 
@@ -32,7 +28,7 @@ const COPY: Record<Mode, { title: string; description: string; submit: string }>
   },
   "sign-up": {
     title: "Create account",
-    description: "Save recipes and keep a cook journal.",
+    description: "Save recipes and keep a cooking journal.",
     submit: "Create account",
   },
   forgot: {
@@ -115,77 +111,63 @@ function LoginPage() {
 
   return (
     <AuthLayout title={copy.title} description={copy.description}>
-      <form onSubmit={submit} className="space-y-4">
-        <div className="space-y-2">
-          <Label htmlFor="email">Email</Label>
-          <Input
-            id="email"
-            type="email"
-            autoComplete="email"
-            required
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            className="h-11"
-          />
-        </div>
+      <form onSubmit={submit} className="space-y-5">
+        <AuthField
+          id="email"
+          label="Email"
+          type="email"
+          autoComplete="email"
+          value={email}
+          onChange={setEmail}
+        />
 
         {mode !== "forgot" && (
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <Label htmlFor="password">Password</Label>
-              {mode === "sign-in" && (
+          <AuthField
+            id="password"
+            label="Password"
+            type="password"
+            autoComplete={mode === "sign-in" ? "current-password" : "new-password"}
+            value={password}
+            onChange={setPassword}
+            action={
+              mode === "sign-in" && (
                 <button
                   type="button"
                   onClick={() => switchMode("forgot")}
-                  className="text-xs text-muted-foreground hover:text-ink underline underline-offset-4"
+                  className="text-xs font-medium text-muted-foreground hover:text-accent transition-colors"
                 >
                   Forgot password?
                 </button>
-              )}
-            </div>
-            <Input
-              id="password"
-              type="password"
-              autoComplete={mode === "sign-in" ? "current-password" : "new-password"}
-              required
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              className="h-11"
-            />
-          </div>
+              )
+            }
+          />
         )}
 
         {error && <FormMessage kind="error">{error}</FormMessage>}
         {info && <FormMessage kind="info">{info}</FormMessage>}
 
         {/* Disabled until loaded, so the form can't submit before React handles it. */}
-        <Button
-          type="submit"
-          disabled={busy || loading}
-          className="w-full h-11 bg-ink text-bone hover:bg-ink/90"
-        >
-          {busy && <Loader2 className="animate-spin" />}
-          {copy.submit}
-        </Button>
+        <div className="pt-1">
+          <AuthSubmit busy={busy} disabled={busy || loading}>
+            {copy.submit}
+          </AuthSubmit>
+        </div>
       </form>
 
-      <p className="mt-5 text-sm text-muted-foreground">
-        {mode === "sign-in" ? "New here? " : "Already have an account? "}
+      <p className="mt-6 text-sm text-muted-foreground">
+        {mode === "sign-in"
+          ? "New here? "
+          : mode === "sign-up"
+            ? "Already have an account? "
+            : "Remembered it? "}
         <button
           type="button"
           onClick={() => switchMode(mode === "sign-in" ? "sign-up" : "sign-in")}
-          className="text-ink font-medium underline underline-offset-4"
+          className="font-medium text-ink underline decoration-line underline-offset-4 hover:decoration-accent transition-colors"
         >
           {mode === "sign-in" ? "Create an account" : "Sign in"}
         </button>
       </p>
-
-      <Link
-        to="/"
-        className="mt-8 inline-flex items-center gap-2 text-xs uppercase tracking-widest text-muted-foreground hover:text-ink"
-      >
-        <ArrowLeft className="size-3.5" /> Home
-      </Link>
     </AuthLayout>
   );
 }

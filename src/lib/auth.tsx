@@ -6,6 +6,8 @@ type AuthState = {
   user: User | null;
   /** True on the server and until the browser has read the saved session. */
   loading: boolean;
+  /** True from choosing Sign out until the session is gone. */
+  signingOut: boolean;
   signOut: () => Promise<void>;
 };
 
@@ -14,6 +16,7 @@ const AuthContext = createContext<AuthState | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [signingOut, setSigningOut] = useState(false);
 
   useEffect(() => {
     // Fires once with the saved session, then on every sign-in and sign-out.
@@ -26,11 +29,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = async () => {
-    // "local" signs out this browser only, not the user's other devices.
-    await supabase.auth.signOut({ scope: "local" });
+    setSigningOut(true);
+    try {
+      // "local" signs out this browser only, not the user's other devices.
+      // The short wait keeps the signing-out screen from being a flicker.
+      await Promise.all([
+        supabase.auth.signOut({ scope: "local" }),
+        new Promise((resolve) => setTimeout(resolve, 600)),
+      ]);
+    } finally {
+      setSigningOut(false);
+    }
   };
 
-  return <AuthContext.Provider value={{ user, loading, signOut }}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider value={{ user, loading, signingOut, signOut }}>
+      {children}
+    </AuthContext.Provider>
+  );
 }
 
 export function useAuth() {
