@@ -89,7 +89,9 @@ function mountScene(container: HTMLDivElement, libs: Libs) {
   }
 
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const pixelRatio = Math.min(window.devicePixelRatio, 1.75);
+  // Phones get a lighter scene: fewer pixels and passes, 30 fps. Desktop is unchanged.
+  const lite = window.matchMedia("(max-width: 767px), (pointer: coarse)").matches;
+  const pixelRatio = Math.min(window.devicePixelRatio, lite ? 1.25 : 1.75);
 
   renderer.setPixelRatio(pixelRatio);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -127,8 +129,8 @@ function mountScene(container: HTMLDivElement, libs: Libs) {
   // The polished counter's reflection. The mirror sits just under the sweep,
   // which blends its picture in near the glass.
   const mirror = new libs.Reflector(track(new THREE.PlaneGeometry(50, 12)), {
-    textureWidth: 1024,
-    textureHeight: 1024,
+    textureWidth: lite ? 512 : 1024,
+    textureHeight: lite ? 512 : 1024,
     clipBias: 0.003,
   });
   mirror.rotation.x = -Math.PI / 2;
@@ -294,24 +296,25 @@ function mountScene(container: HTMLDivElement, libs: Libs) {
   underside.renderOrder = floor.renderOrder = 7;
   drink.add(surface, tint, glassBack, glass, underside, floor);
 
-  const droplets = createCondensation(THREE, track, reflective(3));
+  const droplets = createCondensation(THREE, track, reflective(3), lite ? 120 : 260);
   droplets.renderOrder = 8;
   drink.add(droplets);
 
   // Fine dust drifting through the light behind the glass.
   const dustMat = track(dustMaterial(THREE, pixelRatio));
-  const dust = new THREE.Points(track(dustGeometry(THREE)), dustMat);
+  const dust = new THREE.Points(track(dustGeometry(THREE, lite ? 70 : 140)), dustMat);
   dust.renderOrder = 9;
   scene.add(dust);
 
-  // ── Post-processing: a touch of bloom on the brightest glints ─
+  // ── Post-processing: a touch of bloom on the brightest glints (not on phones) ─
   const composerTarget = track(
-    new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }),
+    new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: lite ? 0 : 4 }),
   );
   const composer = track(new libs.EffectComposer(renderer, composerTarget));
   composer.addPass(new libs.RenderPass(scene, camera));
-  const bloom = track(new libs.UnrealBloomPass(new THREE.Vector2(1, 1), 0.38, 0.5, 0.85));
-  composer.addPass(bloom);
+  if (!lite) {
+    composer.addPass(track(new libs.UnrealBloomPass(new THREE.Vector2(1, 1), 0.38, 0.5, 0.85)));
+  }
   composer.addPass(new libs.OutputPass());
 
   // ── Layout & resize ───────────────────────────────────────
@@ -412,12 +415,18 @@ function mountScene(container: HTMLDivElement, libs: Libs) {
     composer.render(dt);
   };
 
+  // On phones, draw at most 60 times a second: 120 Hz screens would otherwise
+  // double the work. dt is still the real time since the last drawn frame, so
+  // the animation keeps its speed.
+  const minFrame = lite ? 1 / 60 - 0.002 : 0;
   const tick = (now: number) => {
-    const dt = Math.min((now - prevNow) / 1000, 0.05);
+    frameId = requestAnimationFrame(tick);
+    const elapsed = (now - prevNow) / 1000;
+    if (elapsed < minFrame) return;
+    const dt = Math.min(elapsed, 0.05);
     prevNow = now;
     clock += dt;
     render(dt);
-    frameId = requestAnimationFrame(tick);
   };
 
   const start = () => {
@@ -435,10 +444,16 @@ function mountScene(container: HTMLDivElement, libs: Libs) {
   resizeObserver.observe(container);
   resize();
 
-  const visibility = new IntersectionObserver(([entry]) => {
-    if (entry?.isIntersecting) start();
-    else stop();
-  });
+  // Runs while within a screen height of the viewport, not just while visible.
+  // Restarting wakes the GPU up and its first frames come out slow, so this way
+  // that happens off screen instead of as you scroll back to the scene.
+  const visibility = new IntersectionObserver(
+    ([entry]) => {
+      if (entry?.isIntersecting) start();
+      else stop();
+    },
+    { rootMargin: "100% 0px" },
+  );
   visibility.observe(container);
 
   return () => {
@@ -713,9 +728,13 @@ function createSplash(THREE: Three, track: Track) {
 }
 
 /** Water droplets clinging to the cold outside of the glass, below the drink line. */
-function createCondensation(THREE: Three, track: Track, material: InstanceType<Three["Material"]>) {
+function createCondensation(
+  THREE: Three,
+  track: Track,
+  material: InstanceType<Three["Material"]>,
+  count: number,
+) {
   const rand = seeded(21);
-  const count = 260;
   const mesh = new THREE.InstancedMesh(track(new THREE.SphereGeometry(1, 12, 8)), material, count);
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
@@ -844,9 +863,8 @@ function sweepMaterial(THREE: Three) {
   });
 }
 
-function dustGeometry(THREE: Three) {
+function dustGeometry(THREE: Three, count: number) {
   const rand = seeded(3);
-  const count = 140;
   const positions = new Float32Array(count * 3);
   const seeds = new Float32Array(count);
   for (let i = 0; i < count; i++) {

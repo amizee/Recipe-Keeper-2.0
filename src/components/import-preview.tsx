@@ -171,7 +171,7 @@ export function ImportPreview() {
         </div>
 
         {/* "Clutter removed" chip, floating off the left edge */}
-        <Chip show={showCard} delay={700} className="top-[38%] -left-3 md:-left-10 rotate-[-4deg]">
+        <Chip show={showCard} delay={700} className="top-[38%] -left-2 md:-left-10 rotate-[-4deg]">
           <Sparkles className="size-3.5 text-accent" />
           <span>
             <span className="line-through decoration-accent/60">ads, pop-ups, life story</span> gone
