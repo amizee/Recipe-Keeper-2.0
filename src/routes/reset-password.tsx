@@ -6,7 +6,7 @@ import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabase/client";
 
 export const Route = createFileRoute("/reset-password")({
-  head: () => ({ meta: [{ title: "Choose a new password — Heirloom" }] }),
+  head: () => ({ meta: [{ title: "Heirloom" }] }),
   component: ResetPasswordPage,
 });
 

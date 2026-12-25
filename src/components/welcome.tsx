@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { ArrowRight, BookOpen, Camera, Link as LinkIcon } from "lucide-react";
 import { ImportPreview } from "@/components/import-preview";
 import { ThemeToggle } from "@/lib/theme";
+import { Wordmark } from "@/components/wordmark";
 
 const FEATURES = [
   {
@@ -35,7 +36,9 @@ export function Welcome() {
 
         {/* ────────────────  01 — FEATURES  ──────────────── */}
         <section className="mx-auto w-full max-w-7xl px-4 md:px-5 lg:px-10 pt-14 md:pt-20 lg:pt-28">
-          <SectionHeader index="01" title="Features" />
+          <h2 className="font-display text-2xl md:text-3xl lg:text-5xl font-medium tracking-tight leading-none mb-5 md:mb-8 lg:mb-10 pb-3 md:pb-5 border-b border-line">
+            Features
+          </h2>
           <ul className="grid gap-3 sm:grid-cols-3 md:gap-4 lg:gap-6">
             {FEATURES.map(({ icon: Icon, title, text }) => (
               <li
@@ -61,13 +64,10 @@ export function Welcome() {
 
       <footer className="mt-16 md:mt-24 lg:mt-32 border-t border-line">
         <div className="mx-auto w-full max-w-7xl px-4 md:px-5 lg:px-10 py-6 md:py-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs text-muted-foreground">
-          <p className="flex items-baseline gap-2">
-            <span className="font-display text-base font-medium text-foreground">
-              Recipe Cooker
-            </span>
-            <span className="uppercase tracking-[0.25em] text-[10px]">2.0</span>
+          <p className="flex items-center gap-2">
+            <Wordmark className="text-xl" />
           </p>
-          <p>© {new Date().getFullYear()} Recipe Cooker · Your personal cookbook</p>
+          <p>© {new Date().getFullYear()} Heirloom</p>
         </div>
       </footer>
     </div>
@@ -103,9 +103,12 @@ function Hero() {
             </span>
           </h1>
 
-          <p className="mt-6 md:mt-8 text-[15px] md:text-lg text-muted-foreground max-w-md text-pretty">
-            Save recipes from the web into your personal cookbook. Cook without the clutter and make
-            every recipe your own.
+          {/* One sentence per line from sm up, so the lines end evenly under the headline. */}
+          <p className="mt-6 md:mt-8 max-w-xl text-[15px] md:text-lg lg:text-base xl:text-lg leading-relaxed text-muted-foreground text-pretty">
+            <span className="sm:block">Save recipes from the web into your personal cookbook.</span>{" "}
+            <span className="sm:block">
+              Cook without the clutter and make every recipe your own.
+            </span>
           </p>
 
           <Link
@@ -140,7 +143,7 @@ function RotatingWords() {
   }, []);
 
   return (
-    <span aria-hidden className="block whitespace-nowrap">
+    <span aria-hidden className="block whitespace-nowrap my-[0.12em]">
       <span
         key={index}
         className="relative inline-block italic text-accent animate-in fade-in slide-in-from-bottom-4 duration-500 motion-reduce:animate-none"
@@ -167,48 +170,32 @@ function RotatingWords() {
 function TopBar() {
   return (
     <header className="sticky top-0 z-40 bg-background/80 backdrop-blur-md border-b border-line">
-      <div className="mx-auto w-full max-w-7xl px-4 md:px-5 lg:px-10 h-14 md:h-16 flex items-center justify-between gap-4">
+      <div className="mx-auto w-full max-w-7xl px-4 md:px-5 lg:px-10 h-14 md:h-16 flex items-center justify-between gap-3">
         <a
           href="#"
-          className="flex items-center gap-2 shrink-0"
-          aria-label="Recipe Cooker, back to top"
+          className="flex items-center gap-2.5 shrink-0"
+          aria-label="Heirloom, back to top"
         >
-          <span className="font-display text-xl md:text-2xl font-medium tracking-tight">
-            Recipe Cooker
-          </span>
-          <span className="hidden sm:inline text-[11px] uppercase tracking-[0.25em] text-muted-foreground mt-1">
-            2.0
-          </span>
+          <Wordmark className="text-[1.4rem] sm:text-[1.55rem] md:text-[1.75rem]" />
         </a>
 
-        <div className="flex items-center gap-1.5 md:gap-2">
-          <ThemeToggle className="size-9 grid place-items-center rounded-full text-muted-foreground hover:text-ink hover:bg-muted transition-colors" />
+        <div className="flex items-center gap-1 sm:gap-2">
+          <ThemeToggle className="size-8 sm:size-9 grid place-items-center rounded-full text-muted-foreground hover:text-ink hover:bg-muted transition-colors" />
           <Link
             to="/login"
-            className="flex px-3 sm:px-4 h-9 rounded-full text-sm font-medium items-center text-muted-foreground hover:text-ink hover:bg-muted transition-colors"
+            className="flex h-8 sm:h-9 px-3 sm:px-4 rounded-full text-[13px] sm:text-sm font-medium items-center whitespace-nowrap ring-1 ring-line sm:ring-0 text-ink sm:text-muted-foreground hover:text-ink hover:bg-muted transition-colors"
           >
             Sign in
           </Link>
           <Link
             to="/login"
             search={{ mode: "sign-up" }}
-            className="h-9 px-3.5 sm:px-4 bg-ink text-bone rounded-full text-sm font-medium flex items-center hover:bg-ink/90 transition-colors"
+            className="h-8 sm:h-9 px-3 sm:px-4 bg-ink text-bone rounded-full text-[13px] sm:text-sm font-medium flex items-center whitespace-nowrap hover:bg-ink/90 transition-colors"
           >
             Get started
           </Link>
         </div>
       </div>
     </header>
-  );
-}
-
-function SectionHeader({ index, title }: { index: string; title: string }) {
-  return (
-    <div className="flex items-baseline gap-3 md:gap-4 lg:gap-6 mb-5 md:mb-8 lg:mb-10 pb-3 md:pb-5 border-b border-line">
-      <span className="font-mono text-[11px] tracking-widest text-accent shrink-0">{index}</span>
-      <h2 className="font-display text-2xl md:text-3xl lg:text-5xl font-medium tracking-tight leading-none text-balance">
-        {title}
-      </h2>
-    </div>
   );
 }

@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { ThemeToggle } from "@/lib/theme";
+import { Wordmark } from "@/components/wordmark";
 
 /**
  * The frame for sign in, sign up and password pages. On wider screens the form
@@ -25,11 +26,8 @@ export function AuthLayout({
       />
 
       <header className="relative z-10 h-14 md:h-16 px-5 md:px-8 lg:px-10 flex items-center justify-between">
-        <Link to="/" className="flex items-baseline gap-2">
-          <span className="font-display text-xl md:text-2xl font-medium tracking-tight">
-            Recipe Cooker
-          </span>
-          <span className="text-[11px] uppercase tracking-[0.25em] text-muted-foreground">2.0</span>
+        <Link to="/" className="flex items-center gap-2.5">
+          <Wordmark className="text-[1.5rem] md:text-[1.75rem]" />
         </Link>
         <ThemeToggle className="size-9 grid place-items-center rounded-full text-muted-foreground hover:text-ink hover:bg-muted transition-colors" />
       </header>

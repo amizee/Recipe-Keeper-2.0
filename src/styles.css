@@ -7,6 +7,8 @@
 @import "@fontsource/inter/400.css";
 @import "@fontsource/inter/500.css";
 @import "@fontsource/inter/600.css";
+/* The Heirloom wordmark only. */
+@import "@fontsource/dm-serif-display/latin-400.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -123,6 +125,13 @@
   * {
     border-color: var(--color-border);
   }
+  /* Tailwind v4 leaves buttons with the default arrow; give clickable ones a pointer. */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  select:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
   html,
   body {
     background-color: var(--color-background);
@@ -135,6 +144,14 @@
     background-color: color-mix(in oklab, var(--color-accent) 22%, transparent);
     color: var(--color-ink);
   }
+}
+
+/* The Heirloom wordmark (see components/wordmark.tsx). */
+@utility font-logo {
+  font-family: "DM Serif Display", var(--font-serif);
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  color: var(--color-ink);
 }
 
 @utility font-display {

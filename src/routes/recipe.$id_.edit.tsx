@@ -20,7 +20,7 @@ import { checkRecipeContent, toIngredientRows } from "@/lib/recipe-import";
 import { useRecipe, useUpdateRecipe, type Recipe } from "@/lib/recipes";
 
 export const Route = createFileRoute("/recipe/$id_/edit")({
-  head: () => ({ meta: [{ title: "Edit recipe — Heirloom" }] }),
+  head: () => ({ meta: [{ title: "Heirloom" }] }),
   component: EditRecipePage,
 });
 

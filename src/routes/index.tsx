@@ -9,13 +9,13 @@ import { Search, Link as LinkIcon, ArrowUpRight, ArrowRight, Camera } from "luci
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Heirloom — Your personal recipe kitchen" },
+      { title: "Heirloom" },
       {
         name: "description",
         content:
           "Import, scale, and cook recipes with a personal cooking journal. A quietly modern kitchen companion.",
       },
-      { property: "og:title", content: "Heirloom — Your personal recipe kitchen" },
+      { property: "og:title", content: "Heirloom" },
       {
         property: "og:description",
         content: "Import, scale, and cook recipes with a personal cooking journal.",

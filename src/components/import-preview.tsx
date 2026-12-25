@@ -94,7 +94,7 @@ export function ImportPreview() {
       >
         <div className="rounded-[28px] bg-card ring-1 ring-line shadow-2xl shadow-ink/10 p-3 md:p-4">
           {/* Address bar */}
-          <div className="h-11 rounded-full bg-muted flex items-center gap-2 pl-4 pr-1.5">
+          <div className="h-11 min-w-0 overflow-hidden rounded-full bg-muted flex items-center gap-2 pl-4 pr-1.5">
             <LinkIcon className="size-3.5 text-muted-foreground shrink-0" />
             <span className="flex-1 min-w-0 truncate text-[13px] text-foreground/80">
               {URL_TEXT.slice(0, typed)}
@@ -104,10 +104,9 @@ export function ImportPreview() {
               {typed === 0 && <span className="text-muted-foreground">Paste a recipe link…</span>}
             </span>
             <span
-              className={`h-8 shrink-0 rounded-full text-xs font-medium inline-flex items-center gap-1.5 transition-all duration-300 ${
-                showCard
-                  ? "w-8 justify-center bg-accent text-accent-foreground"
-                  : "px-3.5 bg-ink text-bone"
+              // Fixed widths, so the label changing never resizes the bar.
+              className={`h-8 shrink-0 overflow-hidden whitespace-nowrap rounded-full text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-all duration-300 ${
+                showCard ? "w-8 bg-accent text-accent-foreground" : "w-23 bg-ink text-bone"
               }`}
             >
               {phase === "typing" && "Import"}

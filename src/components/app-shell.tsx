@@ -1,8 +1,9 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Home, BookOpen, Plus, ScanLine, Camera } from "lucide-react";
+import { Home, BookOpen, Plus, ScanLine, Images } from "lucide-react";
 import type { ReactNode } from "react";
 import { AccountMenu } from "@/components/account-menu";
 import { ThemeToggle } from "@/lib/theme";
+import { Wordmark } from "@/components/wordmark";
 
 type NavItem = {
   to: "/" | "/library" | "/import" | "/journal";
@@ -15,7 +16,7 @@ const navItems: NavItem[] = [
   { to: "/", label: "Home", icon: Home },
   { to: "/library", label: "Library", icon: BookOpen },
   { to: "/import", label: "Add", icon: Plus, primary: true },
-  { to: "/journal", label: "Journal", icon: Camera },
+  { to: "/journal", label: "Journal", icon: Images },
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -26,11 +27,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Desktop top bar */}
       <header className="hidden lg:flex sticky top-0 z-40 bg-background/80 backdrop-blur-md border-b border-line">
         <div className="mx-auto w-full max-w-7xl px-10 h-16 flex items-center justify-between">
-          <Link to="/" className="flex items-center gap-2">
-            <span className="font-display text-2xl font-medium tracking-tight">Recipe Cooker</span>
-            <span className="text-[12px] uppercase tracking-[0.25em] text-muted-foreground mt-1">
-              2.0
-            </span>
+          <Link to="/" className="flex items-center gap-2.5">
+            <Wordmark className="text-[1.75rem]" />
           </Link>
           <nav className="flex items-center gap-1">
             {[

@@ -77,12 +77,12 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Recipe Cooker" },
+      { title: "Heirloom" },
       {
         name: "description",
         content: "Import recipes from any site, scale them to your table, and keep a cook journal.",
       },
-      { property: "og:title", content: "Recipe Cooker" },
+      { property: "og:title", content: "Heirloom" },
       {
         property: "og:description",
         content: "Import recipes from any site, scale them to your table, and keep a cook journal.",
@@ -95,6 +95,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         rel: "stylesheet",
         href: appCss,
       },
+      { rel: "icon", href: "/favicon.ico", sizes: "any" },
+      { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
+      { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
     ],
   }),
   shellComponent: RootShell,

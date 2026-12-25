@@ -9,7 +9,7 @@ import { useMemo, useState } from "react";
 export const Route = createFileRoute("/library")({
   head: () => ({
     meta: [
-      { title: "Library — Heirloom" },
+      { title: "Heirloom" },
       { name: "description", content: "Browse, search, and filter your saved recipes." },
     ],
   }),

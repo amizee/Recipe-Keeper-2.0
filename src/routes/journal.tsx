@@ -19,7 +19,7 @@ import { useMemo, useState } from "react";
 export const Route = createFileRoute("/journal")({
   head: () => ({
     meta: [
-      { title: "Cook Journal — Heirloom" },
+      { title: "Heirloom" },
       { name: "description", content: "Your cooking journey, captured plate by plate." },
     ],
   }),

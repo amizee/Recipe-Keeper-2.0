@@ -11,7 +11,7 @@ export const Route = createFileRoute("/login")({
   }),
   head: () => ({
     meta: [
-      { title: "Sign in — Heirloom" },
+      { title: "Heirloom" },
       { name: "description", content: "Sign in to save recipes and keep your cook journal." },
     ],
   }),
@@ -23,12 +23,12 @@ type Mode = "sign-in" | "sign-up" | "forgot";
 const COPY: Record<Mode, { title: string; description: string; submit: string }> = {
   "sign-in": {
     title: "Welcome back",
-    description: "Sign in to your kitchen.",
+    description: "Pick up where you left off.",
     submit: "Sign in",
   },
   "sign-up": {
     title: "Create account",
-    description: "Save recipes and keep a cooking journal.",
+    description: "Keep the recipes you love in one place.",
     submit: "Create account",
   },
   forgot: {
