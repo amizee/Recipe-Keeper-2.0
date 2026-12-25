@@ -29,7 +29,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 // Recipes are private, so they load in the browser once the user's session is known.
 // The server can't see the session, which is why there's no route loader here.
 export const Route = createFileRoute("/recipe/$id")({
-  head: () => ({ meta: [{ title: "Recipe — Heirloom" }] }),
+  head: () => ({ meta: [{ title: "Heirloom" }] }),
   component: RecipePage,
 });
 
@@ -233,10 +233,6 @@ function CookNoteItem({
 }
 
 function RecipeView({ recipe }: { recipe: Recipe }) {
-  useEffect(() => {
-    document.title = `${recipe.title} — Heirloom`;
-  }, [recipe.title]);
-
   const [servings, setServings] = useState(recipe.baseServings);
 
   const { data: notes = [], error: notesLoadError } = useCookNotes(recipe.id);

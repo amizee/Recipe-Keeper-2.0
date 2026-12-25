@@ -34,7 +34,7 @@ import {
 export const Route = createFileRoute("/import")({
   head: () => ({
     meta: [
-      { title: "Import Recipe — Heirloom" },
+      { title: "Heirloom" },
       {
         name: "description",
         content: "Paste a recipe URL, review parsed fields, and save it to your kitchen.",

@@ -2,8 +2,7 @@ import { useEffect, useRef } from "react";
 
 /**
  * Decorative 3D hero: an amber cocktail in a heavy rocks glass, with a clear
- * ice cube, a cherry and lemon peel on a cocktail pick across the rim, and condensation, on a glossy
- * dark bar top in front of drifting out-of-focus lights. The ice drops in with
+ * ice cube and condensation, on a glossy dark bar top in front of drifting out-of-focus lights. The ice drops in with
  * a small splash on load; moving the mouse tilts the view and clicking the
  * glass makes the ice bob and splash again.
  *
@@ -215,8 +214,7 @@ function mountScene(container: HTMLDivElement, libs: Libs) {
   iceShine.renderOrder = 6;
   ice.add(cube, iceShine, createIceBubbles(THREE, track));
   ice.rotation.set(0.14, 0.55, 0.08);
-  const garnish = createGarnish(THREE, track);
-  drink.add(ice, garnish);
+  drink.add(ice);
 
   const splash = createSplash(THREE, track);
   drink.add(splash.group);
@@ -369,7 +367,7 @@ function mountScene(container: HTMLDivElement, libs: Libs) {
   let frameId = 0;
   let running = false;
   let clock = reduceMotion ? 10 : 0;
-  let angle = 0.85; // starts with the garnish towards the front
+  let angle = 0.85;
   let prevNow = performance.now();
 
   /** A damped bob, `t` seconds after the ice was dropped or nudged. */
@@ -403,7 +401,7 @@ function mountScene(container: HTMLDivElement, libs: Libs) {
     let iceY = ICE_REST + (1 - fall * fall) * 2.8;
     if (fall >= 1) iceY = ICE_REST - bob(t - 0.9, 0.12);
     iceY -= bob(t - nudgeAt, 0.07);
-    ice.position.set(0.04, iceY, -0.06); // clear of the pick as it drops
+    ice.position.set(0.04, iceY, -0.06);
     ice.rotation.z = 0.08 + Math.sin(t * 0.7) * 0.03;
     ice.rotation.x = 0.14 + Math.cos(t * 0.55) * 0.025;
 
@@ -595,185 +593,6 @@ function createIceBubbles(THREE: Three, track: Track) {
     mesh.setMatrixAt(i, m);
   }
   return mesh;
-}
-
-/**
- * The garnish: a steel cocktail pick laid across the rim, skewering a cherry
- * and a strip of lemon peel folded back and forth along it.
- */
-function createGarnish(THREE: Three, track: Track) {
-  const garnish = new THREE.Group();
-  const pickR = 0.011;
-  const length = 1.8;
-  const chord = 0.72; // how far from the centre of the glass the pick crosses the rim
-
-  const steel = track(
-    new THREE.MeshPhysicalMaterial({
-      color: 0xc9ccd0,
-      metalness: 1,
-      roughness: 0.18,
-      envMapIntensity: 1.6,
-    }),
-  );
-  // The shaft along x, a pointed tip at one end and a small knob at the other.
-  const shaft = new THREE.Mesh(track(new THREE.CylinderGeometry(pickR, pickR, length, 12)), steel);
-  shaft.rotation.z = Math.PI / 2;
-  const tip = new THREE.Mesh(track(new THREE.ConeGeometry(pickR, 0.09, 12)), steel);
-  tip.rotation.z = Math.PI / 2;
-  tip.position.x = -length / 2 - 0.045;
-  const knob = new THREE.Mesh(track(new THREE.SphereGeometry(pickR * 2.6, 16, 12)), steel);
-  knob.position.x = length / 2;
-  garnish.add(shaft, tip, knob);
-
-  // The cherry, skewered through its middle, just inside the rim.
-  const cherryGeo = track(new THREE.SphereGeometry(0.105, 40, 28));
-  const pos = cherryGeo.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const y = pos.getY(i);
-    const z = pos.getZ(i);
-    // A little squat, with a dimple where the stem was.
-    const fromTop = Math.hypot(x, z) / 0.105;
-    const dimple = y > 0 ? Math.exp(-fromTop * fromTop * 18) * 0.035 : 0;
-    pos.setXYZ(i, x * 1.04, y * 0.9 - dimple, z * 1.04);
-  }
-  cherryGeo.computeVertexNormals();
-  const cherry = new THREE.Mesh(
-    cherryGeo,
-    track(
-      new THREE.MeshPhysicalMaterial({
-        color: 0x5c0410,
-        roughness: 0.16,
-        clearcoat: 1,
-        clearcoatRoughness: 0.04,
-        sheen: 0.3,
-        sheenColor: new THREE.Color(0xff3040),
-        envMapIntensity: 1.5,
-      }),
-    ),
-  );
-  cherry.position.x = -0.36;
-  cherry.rotation.set(0.5, 0, 1.2);
-  garnish.add(cherry);
-
-  // A lemon twist: a strip of peel wound into a loose corkscrew around the
-  // pick, skin out and pith in, a little uneven like one twisted by hand.
-  const turns = 2.6;
-  const start = -0.22;
-  const end = 0.36;
-  const wobble = seeded(11);
-  const kinks = Array.from({ length: 6 }, () => wobble() - 0.5);
-  const curve = new THREE.CatmullRomCurve3(
-    Array.from({ length: 64 }, (_, i) => {
-      const u = i / 63;
-      const phi = u * turns * Math.PI * 2 + 0.6;
-      const kink = kinks[Math.floor(u * 5.99)] * 0.012;
-      // Tight on the pick in the middle, springing open at the cut ends.
-      const radius = 0.058 + kink + Math.pow(Math.abs(u - 0.5) * 2, 3) * 0.035;
-      return new THREE.Vector3(
-        start + (end - start) * u,
-        Math.cos(phi) * radius,
-        Math.sin(phi) * radius,
-      );
-    }),
-  );
-  const peel = new THREE.Mesh(
-    track(
-      ribbonGeometry(THREE, curve, {
-        side: new THREE.Vector3(-1, 0, 0),
-        width: 0.135,
-        thickness: 0.028,
-        skin: 0xf2c92a,
-        pith: 0xf7efd4,
-      }),
-    ),
-    track(
-      new THREE.MeshPhysicalMaterial({
-        vertexColors: true,
-        roughness: 0.4,
-        clearcoat: 0.7,
-        clearcoatRoughness: 0.25,
-        bumpMap: track(peelTexture(THREE)),
-        bumpScale: 2,
-        side: THREE.DoubleSide,
-      }),
-    ),
-  );
-  garnish.add(peel);
-
-  // Resting on the rim where it crosses, angled across the glass.
-  garnish.position.set(0, GLASS.height + 0.045 + pickR, chord);
-  garnish.rotation.set(0, 0, -0.03);
-  return garnish;
-}
-
-/**
- * A strip of peel along a curve: `side` is the direction its width lies in;
- * orange or yellow skin on one face, pale pith on the other.
- */
-function ribbonGeometry(
-  THREE: Three,
-  curve: InstanceType<Three["CatmullRomCurve3"]>,
-  options: {
-    side: InstanceType<Three["Vector3"]>;
-    width: number;
-    thickness: number;
-    skin: number;
-    pith: number;
-  },
-) {
-  const steps = 160;
-  const ring = 12;
-  const positions: number[] = [];
-  const colors: number[] = [];
-  const uvs: number[] = [];
-  const indices: number[] = [];
-  const skin = new THREE.Color(options.skin);
-  const pith = new THREE.Color(options.pith);
-  const point = new THREE.Vector3();
-  const tangent = new THREE.Vector3();
-  const side = new THREE.Vector3();
-  const normal = new THREE.Vector3();
-
-  for (let i = 0; i <= steps; i++) {
-    const u = i / steps;
-    curve.getPointAt(u, point);
-    curve.getTangentAt(u, tangent);
-    normal.crossVectors(options.side, tangent).normalize();
-    side.crossVectors(tangent, normal).normalize();
-    // Rounded, slightly uneven cut ends.
-    const ends = Math.sqrt(Math.max(0, Math.sin(Math.PI * u))) * (1 + Math.sin(u * 29) * 0.04);
-    const w = options.width * (0.45 + 0.55 * ends);
-    for (let j = 0; j < ring; j++) {
-      const t = (j / ring) * Math.PI * 2;
-      const sx = Math.cos(t) * w * 0.5;
-      const sy =
-        Math.sign(Math.sin(t)) * Math.pow(Math.abs(Math.sin(t)), 0.35) * options.thickness * 0.5;
-      positions.push(
-        point.x + side.x * sx + normal.x * sy,
-        point.y + side.y * sx + normal.y * sy,
-        point.z + side.z * sx + normal.z * sy,
-      );
-      const c = sy >= 0 ? skin : pith;
-      colors.push(c.r, c.g, c.b);
-      uvs.push(u * 3, (j / ring) * 0.6);
-    }
-  }
-  for (let i = 0; i < steps; i++) {
-    for (let j = 0; j < ring; j++) {
-      const p0 = i * ring + j;
-      const p1 = i * ring + ((j + 1) % ring);
-      indices.push(p0, p0 + ring, p1, p1, p0 + ring, p1 + ring);
-    }
-  }
-
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
-  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-  return geometry;
 }
 
 /**
@@ -1071,31 +890,6 @@ function dustMaterial(THREE: Three, pixelRatio: number) {
       }
     `,
   });
-}
-
-function canvas2d(size: number) {
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = size;
-  return { canvas, ctx: canvas.getContext("2d")! };
-}
-
-/** Dimpled citrus skin, as a bump map. */
-function peelTexture(THREE: Three) {
-  const { canvas, ctx } = canvas2d(256);
-  ctx.fillStyle = "#808080";
-  ctx.fillRect(0, 0, 256, 256);
-  const rand = seeded(11);
-  for (let i = 0; i < 1400; i++) {
-    const r = 1 + rand() * 2.2;
-    ctx.fillStyle = `rgba(40,40,40,${0.25 + rand() * 0.3})`;
-    ctx.beginPath();
-    ctx.arc(rand() * 256, rand() * 256, r, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(2, 2);
-  return texture;
 }
 
 /** Gentle, uneven bumps for the melted faces of the ice, as a normal map. */
