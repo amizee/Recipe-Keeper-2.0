@@ -148,6 +148,20 @@ const EXTENSIONS: Record<string, string> = {
   "image/webp": "webp",
 };
 
+/** "2026-12-19" → "19-12-2026". Rearranges the text, so no time-zone shifts. */
+export function formatCookDate(isoDate: string) {
+  const [year, month, day] = isoDate.split("-");
+  return day && month && year ? `${day}-${month}-${year}` : isoDate;
+}
+
+/** Longest caption allowed. The journal grid cuts off anything past two lines. */
+export const MAX_CAPTION_LENGTH = 55;
+
+/** Cuts a caption to the limit, without leaving half an emoji at the end. */
+export function limitCaption(caption: string) {
+  return caption.slice(0, MAX_CAPTION_LENGTH).replace(/[\uD800-\uDBFF]$/, "");
+}
+
 export type NewCook = { recipeId: string; photo: File; date: string; caption: string };
 
 /** Logs a cook: uploads the photo, then saves the cook. Bumps the recipe's cooked count. */
@@ -170,7 +184,7 @@ export function useLogCook() {
       const { error: insertError } = await supabase.from("cooks").insert({
         recipe_id: recipeId,
         cooked_on: date,
-        caption: caption.trim() || null,
+        caption: limitCaption(caption.trim()) || null,
         photo_path: path,
       });
       if (insertError) {

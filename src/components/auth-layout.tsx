@@ -18,21 +18,15 @@ export function AuthLayout({
   children: ReactNode;
 }) {
   return (
-    <div className="relative min-h-screen flex flex-col overflow-hidden bg-background text-foreground">
-      {/* Faint dot grid, as on the welcome page */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(var(--line)_1px,transparent_1px)] bg-size-[22px_22px] [mask-image:radial-gradient(ellipse_70%_60%_at_50%_50%,black,transparent)]"
-      />
-
-      <header className="relative z-10 h-14 md:h-16 px-5 md:px-8 lg:px-10 flex items-center justify-between">
+    <div className="min-h-screen flex flex-col overflow-hidden bg-background text-foreground">
+      <header className="h-14 md:h-16 px-5 md:px-8 lg:px-10 flex items-center justify-between">
         <Link to="/" className="flex items-center gap-2.5">
           <Wordmark className="text-[1.5rem] md:text-[1.75rem]" />
         </Link>
         <ThemeToggle className="size-9 grid place-items-center rounded-full text-muted-foreground hover:text-ink hover:bg-muted transition-colors" />
       </header>
 
-      <main className="relative z-10 flex-1 grid place-items-center px-5 py-10 md:py-16">
+      <main className="flex-1 grid place-items-center px-5 py-10 md:py-16">
         <div className="w-full max-w-sm md:max-w-md md:rounded-[28px] md:bg-card md:ring-1 md:ring-line md:shadow-2xl md:shadow-ink/10 md:p-10">
           {/* Keyed so the heading eases in when the page switches mode */}
           <div
