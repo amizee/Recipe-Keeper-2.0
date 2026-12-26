@@ -121,6 +121,19 @@
   animation-timing-function: ease-in-out;
 }
 
+/* Always keep room for the page scrollbar, so content doesn't move sideways when a
+   short page (the loading spinner) is replaced by one that scrolls. */
+@supports (scrollbar-gutter: stable) {
+  html {
+    scrollbar-gutter: stable;
+  }
+  /* Open menus and dialogs hide the scrollbar and add a margin in its place. The
+     space is already kept above, so that margin would shift the page. */
+  html body[data-scroll-locked] {
+    margin-right: 0 !important;
+  }
+}
+
 @layer base {
   * {
     border-color: var(--color-border);

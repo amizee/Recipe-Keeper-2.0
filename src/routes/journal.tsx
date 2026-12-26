@@ -1,8 +1,17 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
 import { useRecipes, type RecipeSummary } from "@/lib/recipes";
-import { useCooks, useDeleteCook, type Capture } from "@/lib/cooks";
-import { Camera, ChevronLeft, ChevronRight, Images, Loader2, Pencil, Trash2 } from "lucide-react";
+import { formatCookDate, useCooks, useDeleteCook, type Capture } from "@/lib/cooks";
+import {
+  Camera,
+  ChevronLeft,
+  ChevronRight,
+  Images,
+  Loader2,
+  Pencil,
+  Search,
+  X,
+} from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -13,10 +22,17 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { CaptureMenu, CaptureViewer } from "@/components/capture-viewer";
 import { SlideshowPicker } from "@/components/slideshow-picker";
-import { useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 export const Route = createFileRoute("/journal")({
+  validateSearch: (search: Record<string, unknown>): { photo?: string; q?: string } => ({
+    // The cook whose photo is open full screen. In the URL, so the back button closes it.
+    photo: typeof search.photo === "string" ? search.photo : undefined,
+    // The captures search. In the URL, so it's still there after visiting a recipe.
+    q: typeof search.q === "string" && search.q ? search.q : undefined,
+  }),
   head: () => ({
     meta: [
       { title: "Heirloom" },
@@ -26,15 +42,110 @@ export const Route = createFileRoute("/journal")({
   component: JournalPage,
 });
 
+/** How long typing must pause before the search is written to the URL. */
+const URL_DELAY_MS = 250;
+
 function JournalPage() {
-  const { data: recipes = [] } = useRecipes();
-  const { data: captures = [], isPending: capturesLoading } = useCooks();
+  const recipesQuery = useRecipes();
+  const cooksQuery = useCooks();
+  const { data: recipes = [] } = recipesQuery;
+  const { data: captures = [] } = cooksQuery;
   const deleteCook = useDeleteCook();
   // The cook waiting on the delete confirmation, if any.
   const [toDelete, setToDelete] = useState<Capture | null>(null);
   const onDelete = (capture: Capture) => setToDelete(capture);
   const recipesById = useMemo(() => new Map(recipes.map((r) => [r.id, r])), [recipes]);
   const getRecipe = (id: string | null) => (id ? recipesById.get(id) : undefined);
+
+  const { photo, q = "" } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const router = useRouter();
+  const viewed = photo ? captures.find((c) => c.id === photo) : undefined;
+  const closePhoto = () => {
+    // Step back rather than add to the history, unless the photo's link was opened directly.
+    if (router.history.canGoBack()) router.history.back();
+    else {
+      void navigate({
+        search: (prev) => ({ ...prev, photo: undefined }),
+        replace: true,
+        resetScroll: false,
+      });
+    }
+  };
+
+  // The box updates as you type; the URL follows once you pause.
+  const [query, setQuery] = useState(q);
+  const writtenQ = useRef(q);
+  const writeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const search = (text: string) => {
+    setQuery(text);
+    clearTimeout(writeTimer.current);
+    writeTimer.current = setTimeout(() => {
+      writtenQ.current = text;
+      void navigate({
+        search: (prev) => ({ ...prev, q: text || undefined }),
+        replace: true,
+        resetScroll: false,
+      });
+    }, URL_DELAY_MS);
+  };
+  useEffect(() => () => clearTimeout(writeTimer.current), []);
+  // Follow the URL when something other than typing changed it, such as the back button.
+  useEffect(() => {
+    if (q === writtenQ.current) return;
+    clearTimeout(writeTimer.current);
+    writtenQ.current = q;
+    setQuery(q);
+  }, [q]);
+
+  const dishOf = (capture: Capture) => getRecipe(capture.recipeId)?.title ?? capture.recipeTitle;
+  const needle = query.trim().toLowerCase();
+  const matches = needle
+    ? captures.filter((c) => dishOf(c)?.toLowerCase().includes(needle))
+    : captures;
+
+  const scrollToCaptures = useRef(false);
+  // Closing the photo leaves the page where it was. The router restores the scroll
+  // itself, but after a reload it may not have a position saved and goes to the top.
+  const scrollAtClose = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (!photo) return;
+    return () => {
+      scrollAtClose.current = window.scrollY;
+    };
+  }, [photo]);
+  useEffect(() => {
+    const top = scrollAtClose.current;
+    scrollAtClose.current = null;
+    // "See all cooks" scrolls to the results instead.
+    if (photo || top === null || scrollToCaptures.current) return;
+    // On the next frame, so it comes after the router's own scrolling.
+    const frame = requestAnimationFrame(() => window.scrollTo({ top }));
+    return () => cancelAnimationFrame(frame);
+  }, [photo]);
+
+  const capturesSection = useRef<HTMLElement>(null);
+  // Runs once the full-screen photo has closed and the results are in place.
+  useEffect(() => {
+    if (!scrollToCaptures.current) return;
+    scrollToCaptures.current = false;
+    capturesSection.current?.scrollIntoView();
+  }, [photo, q]);
+  const seeAll = (dish: string) => {
+    clearTimeout(writeTimer.current);
+    setQuery(dish);
+    if (q === dish && !photo) {
+      capturesSection.current?.scrollIntoView();
+      return;
+    }
+    scrollToCaptures.current = true;
+    void navigate({ search: { q: dish }, resetScroll: false });
+  };
+  const seeAllOf = (capture: Capture) => {
+    const dish = dishOf(capture);
+    return dish ? () => seeAll(dish) : undefined;
+  };
+
   // Cooks of deleted recipes still count.
   const totalCooks =
     recipes.reduce((sum, r) => sum + r.cookedTimes, 0) + captures.filter((c) => !c.recipeId).length;
@@ -43,11 +154,56 @@ function JournalPage() {
   const favourites = captures.filter((c) => c.featured);
   const [pickerOpen, setPickerOpen] = useState(false);
 
-  const [slide, setSlide] = useState(0);
+  // Counts on past the last photo (and below 0) instead of wrapping, so going from
+  // the last photo to the first slides one step on, not back through all of them.
+  const [position, setPosition] = useState(0);
   const total = favourites.length;
-  // Keep the slide in range when slides are removed.
-  const index = Math.min(slide, Math.max(total - 1, 0));
-  const go = (n: number) => setSlide((index + n + total) % total);
+  const index = total > 0 ? wrap(position, total) : 0;
+  const go = (n: number) => setPosition((current) => current + n);
+  // Start over when photos are added or removed.
+  const [lastTotal, setLastTotal] = useState(total);
+  if (lastTotal !== total) {
+    setLastTotal(total);
+    setPosition(0);
+  }
+  // The photos repeat on both sides, far enough for the longest jump the dots can make.
+  const reach = Math.max(total - 1, 0);
+  const slidePositions = Array.from({ length: reach * 2 + 1 }, (_, i) => position - reach + i);
+
+  // The stats need both lists, so nothing shows until both are in. Otherwise the
+  // counts would tick up from 0 and the sections would push each other down.
+  if (recipesQuery.isPending || cooksQuery.isPending) {
+    return (
+      <AppShell>
+        {/* Centred on the screen like the sign-in check's spinner, which it follows on a reload. */}
+        <div
+          className="pointer-events-none fixed inset-x-0 top-0 h-screen grid place-items-center"
+          role="status"
+        >
+          <Loader2 className="size-6 animate-spin text-muted-foreground" />
+          <span className="sr-only">Loading your journal</span>
+        </div>
+      </AppShell>
+    );
+  }
+
+  // Only when there's nothing to show: a failed refresh keeps the loaded journal.
+  const loadError =
+    (!recipesQuery.data && recipesQuery.error) || (!cooksQuery.data && cooksQuery.error);
+  if (loadError) {
+    return (
+      <AppShell>
+        <div className="mx-auto w-full max-w-7xl px-4 pt-4 md:px-5 md:pt-6 lg:px-10 lg:pt-12">
+          <p
+            className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700"
+            role="alert"
+          >
+            Couldn't load your journal: {loadError.message}
+          </p>
+        </div>
+      </AppShell>
+    );
+  }
 
   return (
     <AppShell>
@@ -103,14 +259,27 @@ function JournalPage() {
                 </button>
               </div>
             ) : (
-              <div className="relative rounded-2xl md:rounded-3xl overflow-hidden ring-1 ring-line bg-muted aspect-4/3 md:aspect-video">
+              <div className="relative rounded-2xl md:rounded-3xl overflow-hidden ring-1 ring-line bg-muted aspect-4/3">
                 <div
-                  className="flex h-full transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
-                  style={{ transform: `translateX(-${index * 100}%)` }}
+                  key={total}
+                  className="relative h-full transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                  style={{ transform: `translateX(${position * -100}%)` }}
                 >
-                  {favourites.map((f) => (
-                    <Slide key={f.id} capture={f} recipe={getRecipe(f.recipeId)} />
-                  ))}
+                  {slidePositions.map((p) => {
+                    const f = favourites[wrap(p, total)];
+                    return (
+                      // Inert while off screen: focusing a hidden slide would make the
+                      // browser scroll to it and throw the slideshow out of step.
+                      <div
+                        key={p}
+                        inert={p !== position}
+                        className="absolute inset-0"
+                        style={{ left: `${p * 100}%`, width: "100%" }}
+                      >
+                        <Slide capture={f} recipe={getRecipe(f.recipeId)} />
+                      </div>
+                    );
+                  })}
                 </div>
 
                 {total > 1 && (
@@ -140,7 +309,7 @@ function JournalPage() {
                       {favourites.map((f, i) => (
                         <button
                           key={f.id}
-                          onClick={() => setSlide(i)}
+                          onClick={() => go(i - index)}
                           aria-label={`Go to ${i + 1}`}
                           className={`h-1.5 rounded-full transition-all ${
                             i === index ? "w-6 bg-bone" : "w-1.5 bg-bone/50 hover:bg-bone/80"
@@ -162,7 +331,7 @@ function JournalPage() {
           </section>
         )}
 
-        {!capturesLoading && captures.length === 0 && (
+        {captures.length === 0 && (
           <section className="rounded-2xl md:rounded-3xl border-2 border-dashed border-line bg-muted/50 px-5 py-10 md:px-6 md:py-16 lg:py-24 flex flex-col items-center text-center gap-3">
             <Camera className="size-7 text-muted-foreground" />
             <p className="font-display text-2xl font-medium">No cooks logged yet</p>
@@ -170,6 +339,16 @@ function JournalPage() {
               Photos and captions from each time you cook a recipe will be collected here.
             </p>
           </section>
+        )}
+
+        {viewed && (
+          <CaptureViewer
+            capture={viewed}
+            recipe={getRecipe(viewed.recipeId)}
+            onSeeAll={seeAllOf(viewed)}
+            onDelete={() => onDelete(viewed)}
+            onClose={closePhoto}
+          />
         )}
 
         <AlertDialog
@@ -205,6 +384,7 @@ function JournalPage() {
                     onSuccess: () => {
                       setToDelete(null);
                       deleteCook.reset();
+                      if (photo === toDelete.id) closePhoto();
                     },
                   });
                 }}
@@ -224,21 +404,70 @@ function JournalPage() {
 
         {/* Photo gallery — Pinterest-style masonry */}
         {captures.length > 0 && (
-          <section>
-            <div className="flex items-baseline justify-between mb-3 md:mb-6">
+          // At least a screen tall while filtering, so the search bar doesn't move as
+          // the results get shorter. The scroll margin clears the desktop top bar.
+          <section
+            ref={capturesSection}
+            className={`scroll-mt-4 lg:scroll-mt-24 ${needle ? "min-h-svh" : ""}`}
+          >
+            <div className="flex items-center justify-between gap-4 md:gap-6 mb-4 md:mb-6">
               <h2 className="font-display text-xl md:text-2xl font-medium">Captures</h2>
-              <span className="text-xs text-muted-foreground">Tap to revisit the recipe</span>
+              <label className="flex-1 min-w-0 max-w-xs flex items-center gap-2.5 h-9 md:h-10 pl-3.5 pr-1 bg-card rounded-full border border-line focus-within:border-ink/30 transition cursor-text">
+                <Search className="size-3.5 text-muted-foreground shrink-0" />
+                <input
+                  type="text"
+                  value={query}
+                  onChange={(e) => search(e.target.value)}
+                  onKeyDown={(e) => e.key === "Escape" && search("")}
+                  placeholder="Search by recipe"
+                  aria-label="Search captures by recipe"
+                  className="flex-1 min-w-0 h-full bg-transparent border-0 outline-none text-[13px] md:text-sm text-ink placeholder:text-muted-foreground"
+                />
+                {query && (
+                  <button
+                    type="button"
+                    onClick={() => search("")}
+                    className="size-7 grid place-items-center rounded-full text-muted-foreground hover:text-ink hover:bg-muted transition shrink-0"
+                    aria-label="Clear search"
+                  >
+                    <X className="size-3.5 md:size-4" />
+                  </button>
+                )}
+              </label>
             </div>
+            {matches.length === 0 && (
+              <p className="text-center py-14 md:py-24 text-muted-foreground text-sm">
+                No recipes match.
+              </p>
+            )}
             {/* One layout per breakpoint, so the column count works with server rendering
               (no flash on load). Hidden layouts don't load their lazy images. */}
             <div className="md:hidden">
-              <Masonry columns={2} captures={captures} getRecipe={getRecipe} onDelete={onDelete} />
+              <Masonry
+                columns={2}
+                captures={matches}
+                getRecipe={getRecipe}
+                seeAllOf={seeAllOf}
+                onDelete={onDelete}
+              />
             </div>
             <div className="hidden md:block lg:hidden">
-              <Masonry columns={3} captures={captures} getRecipe={getRecipe} onDelete={onDelete} />
+              <Masonry
+                columns={3}
+                captures={matches}
+                getRecipe={getRecipe}
+                seeAllOf={seeAllOf}
+                onDelete={onDelete}
+              />
             </div>
             <div className="hidden lg:block">
-              <Masonry columns={4} captures={captures} getRecipe={getRecipe} onDelete={onDelete} />
+              <Masonry
+                columns={4}
+                captures={matches}
+                getRecipe={getRecipe}
+                seeAllOf={seeAllOf}
+                onDelete={onDelete}
+              />
             </div>
           </section>
         )}
@@ -247,15 +476,26 @@ function JournalPage() {
   );
 }
 
-/** One slideshow slide. Links to its recipe, unless the recipe was deleted. */
+/** The remainder of n / total, but never negative: -1 of 3 is 2. */
+function wrap(n: number, total: number) {
+  return ((n % total) + total) % total;
+}
+
+/** One slideshow slide. Opens its photo full screen. */
 function Slide({ capture: f, recipe }: { capture: Capture; recipe?: RecipeSummary }) {
-  const inner = (
-    <>
+  return (
+    <Link
+      to="/journal"
+      from="/journal"
+      search={(prev) => ({ ...prev, photo: f.id })}
+      resetScroll={false}
+      className="relative block size-full overflow-hidden"
+    >
       <img src={f.image} alt={f.caption} className="size-full object-cover" />
       <div className="absolute inset-0 bg-linear-to-t from-ink/80 via-ink/10 to-transparent pointer-events-none" />
       <div className="absolute bottom-0 left-0 right-0 p-4 pb-6 md:p-6 lg:p-10 text-bone">
         <p className="text-[9px] md:text-[10px] uppercase tracking-[0.25em] text-bone/70 mb-1 md:mb-2">
-          {formatDate(f.date)}
+          {formatCookDate(f.date)}
           {recipe && ` · cooked ${recipe.cookedTimes}×`}
         </p>
         <h3 className="font-display text-lg md:text-2xl lg:text-4xl font-medium leading-tight max-w-2xl text-balance">
@@ -267,15 +507,7 @@ function Slide({ capture: f, recipe }: { capture: Capture; recipe?: RecipeSummar
           </p>
         )}
       </div>
-    </>
-  );
-  const className = "relative block size-full shrink-0 basis-full";
-  return recipe ? (
-    <Link to="/recipe/$id" params={{ id: recipe.id }} className={className}>
-      {inner}
     </Link>
-  ) : (
-    <div className={className}>{inner}</div>
   );
 }
 
@@ -288,11 +520,14 @@ function Masonry({
   columns,
   captures,
   getRecipe,
+  seeAllOf,
   onDelete,
 }: {
   columns: number;
   captures: Capture[];
   getRecipe: (id: string | null) => RecipeSummary | undefined;
+  /** What "See all cooks" does for a capture, if its dish is known. */
+  seeAllOf: (capture: Capture) => (() => void) | undefined;
   onDelete: (capture: Capture) => void;
 }) {
   const cols: Capture[][] = Array.from({ length: columns }, () => []);
@@ -313,6 +548,7 @@ function Masonry({
               key={c.id}
               capture={c}
               recipe={getRecipe(c.recipeId)}
+              onSeeAll={seeAllOf(c)}
               onDelete={() => onDelete(c)}
             />
           ))}
@@ -325,10 +561,12 @@ function Masonry({
 function CaptureTile({
   capture: c,
   recipe,
+  onSeeAll,
   onDelete,
 }: {
   capture: Capture;
   recipe?: RecipeSummary;
+  onSeeAll?: () => void;
   onDelete: () => void;
 }) {
   const [w, h] = tileRatio(c.id);
@@ -351,48 +589,43 @@ function CaptureTile({
           </div>
         </div>
       </div>
-      <figcaption className="px-1 pt-2 flex justify-between items-baseline gap-2">
-        <span className="min-w-0 truncate text-[11px] font-display italic text-muted-foreground">
-          "{c.caption}"
-        </span>
-        <span className="text-[10px] uppercase tracking-widest text-muted-foreground shrink-0">
-          {formatDate(c.date)}
-        </span>
+      <figcaption className="px-1 pt-2">
+        <p className="text-[10px] uppercase tracking-widest text-muted-foreground">
+          {formatCookDate(c.date)}
+        </p>
+        {c.caption && (
+          <p className="mt-0.5 line-clamp-2 wrap-break-word text-[13px] leading-snug font-display italic text-muted-foreground">
+            {c.caption}
+          </p>
+        )}
       </figcaption>
     </>
   );
 
   return (
     <figure className="group relative min-w-0">
-      {/* Outside the link, so deleting doesn't open the recipe. Always visible on touch screens. */}
-      <button
-        type="button"
-        onClick={onDelete}
-        aria-label="Delete cook"
-        title="Delete cook"
-        className="absolute top-2 right-2 z-10 size-8 grid place-items-center rounded-full bg-bone/90 text-ink shadow-sm hover:bg-bone hover:text-accent transition lg:opacity-0 lg:group-hover:opacity-100 focus-visible:opacity-100"
+      {/* Outside the link, so using it doesn't open the photo. Always visible on touch screens. */}
+      <CaptureMenu
+        recipe={recipe}
+        onSeeAll={onSeeAll}
+        onDelete={onDelete}
+        className="absolute top-2 right-2 z-10 size-8 grid place-items-center rounded-full bg-bone/90 text-ink shadow-sm hover:bg-bone hover:text-accent transition lg:opacity-0 lg:group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
+      />
+      <Link
+        to="/journal"
+        from="/journal"
+        search={(prev) => ({ ...prev, photo: c.id })}
+        resetScroll={false}
+        className="block"
       >
-        <Trash2 className="size-3.5" />
-      </button>
-      {recipe ? (
-        <Link to="/recipe/$id" params={{ id: recipe.id }} className="block cursor-pointer">
-          {inner}
-        </Link>
-      ) : (
-        <div className="cursor-default">{inner}</div>
-      )}
+        {inner}
+      </Link>
     </figure>
   );
 }
 
-/** "2026-12-19" → "19-12-2026". Rearranges the text, so no time-zone shifts. */
-function formatDate(isoDate: string) {
-  const [year, month, day] = isoDate.split("-");
-  return day && month && year ? `${day}-${month}-${year}` : isoDate;
-}
-
 /** Approximate caption height, as a fraction of column width, for column balancing. */
-const CAPTION_HEIGHT = 0.15;
+const CAPTION_HEIGHT = 0.25;
 
 /** Tile shapes as [width, height]: mostly portrait, like a Pinterest feed. */
 const TILE_RATIOS: [number, number][] = [

@@ -8,7 +8,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { useLogCook } from "@/lib/cooks";
+import { limitCaption, MAX_CAPTION_LENGTH, useLogCook } from "@/lib/cooks";
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -101,10 +101,19 @@ export function LogCookDialog({
           <button
             type="button"
             onClick={() => fileInput.current?.click()}
-            className="w-full aspect-4/3 rounded-xl overflow-hidden bg-muted ring-1 ring-line hover:ring-ink/20 transition grid place-items-center"
+            // With a photo chosen, the box takes the photo's shape so all of it shows.
+            className={`rounded-xl overflow-hidden bg-muted ring-1 ring-line hover:ring-ink/20 transition ${
+              preview
+                ? "block mx-auto w-fit max-w-full"
+                : "w-full aspect-4/3 grid place-items-center"
+            }`}
           >
             {preview ? (
-              <img src={preview} alt="Chosen photo" className="size-full object-cover" />
+              <img
+                src={preview}
+                alt="Chosen photo"
+                className="block h-auto w-auto max-w-full max-h-[50dvh]"
+              />
             ) : (
               <span className="flex flex-col items-center gap-2 text-muted-foreground text-sm">
                 <ImagePlus className="size-7" />
@@ -137,15 +146,19 @@ export function LogCookDialog({
           </label>
 
           <label className="block">
-            <span className="text-[10px] uppercase tracking-[0.25em] font-semibold text-muted-foreground block mb-1.5">
-              Caption
+            <span className="flex items-baseline justify-between mb-1.5 text-muted-foreground">
+              <span className="text-[10px] uppercase tracking-[0.25em] font-semibold">Caption</span>
+              <span className="text-[11px] tabular-nums" aria-hidden>
+                {caption.length}/{MAX_CAPTION_LENGTH}
+              </span>
             </span>
             <input
               type="text"
               value={caption}
-              onChange={(event) => setCaption(event.target.value)}
+              // Phone keyboards can get past maxLength (autocorrect, dictation), so cut it here too.
+              onChange={(event) => setCaption(limitCaption(event.target.value))}
               placeholder="Sunday dinner with the family"
-              maxLength={200}
+              maxLength={MAX_CAPTION_LENGTH}
               className="w-full h-10 rounded-lg bg-background ring-1 ring-line px-3 text-sm outline-none focus:ring-accent"
             />
           </label>

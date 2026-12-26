@@ -77,12 +77,6 @@ export function Welcome() {
 function Hero() {
   return (
     <section className="relative overflow-hidden">
-      {/* Faint dot grid that fades out towards the edges */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(var(--line)_1px,transparent_1px)] bg-size-[22px_22px] [mask-image:radial-gradient(ellipse_70%_60%_at_50%_40%,black,transparent)]"
-      />
-
       <div className="relative mx-auto w-full max-w-7xl px-4 md:px-5 lg:px-10 pt-12 pb-6 md:pt-20 lg:pt-28 lg:pb-12 grid grid-cols-[minmax(0,1fr)] gap-14 lg:gap-10 lg:grid-cols-[1.1fr_1fr] items-center">
         <div className="max-w-xl">
           <p className="inline-flex items-center gap-2 h-7 px-3 rounded-full bg-card ring-1 ring-line text-xs font-medium text-muted-foreground">
