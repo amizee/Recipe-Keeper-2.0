@@ -19,6 +19,10 @@ export const Route = createFileRoute("/library")({
 // The filter for favourite recipes, shown alongside the categories.
 const FAVOURITES = "Favourites";
 
+// Placeholder cards shown while loading. Divisible by both 2 and 3 so every row is
+// full at either column count, with enough rows to fill tall screens.
+const SKELETON_COUNT = 12;
+
 function LibraryPage() {
   const { data: recipes = [], isPending, error } = useRecipes();
   const [q, setQ] = useState("");
@@ -141,13 +145,28 @@ function LibraryPage() {
         </div>
 
         {isPending && (
-          <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 md:gap-5 lg:gap-8">
-            {[0, 1, 2, 3].map((i) => (
-              <div
-                key={i}
-                className="aspect-4/3 rounded-xl md:rounded-2xl bg-muted animate-pulse"
-              />
-            ))}
+          <div role="status">
+            <span className="sr-only">Loading recipes</span>
+            <div
+              aria-hidden="true"
+              className="grid grid-cols-2 lg:grid-cols-3 gap-x-3 gap-y-5 md:gap-5 lg:gap-8"
+            >
+              {Array.from({ length: SKELETON_COUNT }, (_, i) => (
+                <div key={i} className="min-w-0 animate-pulse">
+                  <div className="aspect-4/3 rounded-xl md:rounded-2xl bg-muted mb-2 md:mb-4" />
+                  {/* Each row is as tall as the card's line of text it stands in for. */}
+                  <div className="h-[13.5px] md:h-[15px] mb-1 flex items-center">
+                    <div className="h-2.5 w-2/5 rounded-full bg-muted" />
+                  </div>
+                  <div className="h-5 md:h-[25px] flex items-center">
+                    <div className="h-4 md:h-5 w-4/5 rounded-full bg-muted" />
+                  </div>
+                  <div className="h-[16.5px] md:h-4 mt-1 md:mt-2 flex items-center">
+                    <div className="h-2.5 w-1/3 rounded-full bg-muted" />
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         )}
 

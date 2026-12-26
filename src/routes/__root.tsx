@@ -13,7 +13,15 @@ import { useEffect, type ReactNode } from "react";
 import { AuthGate } from "@/components/auth-gate";
 import { AuthProvider } from "@/lib/auth";
 import { themeInitScript } from "@/lib/theme";
+import interRegular from "@fontsource/inter/files/inter-latin-400-normal.woff2?url";
+import interMedium from "@fontsource/inter/files/inter-latin-500-normal.woff2?url";
+import newsreaderMedium from "@fontsource/newsreader/files/newsreader-latin-500-normal.woff2?url";
+import wordmarkFont from "@fontsource/dm-serif-display/files/dm-serif-display-latin-400-normal.woff2?url";
 import appCss from "../styles.css?url";
+
+// The fonts nearly every page uses. Preloading them means they're ready before the
+// page appears, so text doesn't change width when they arrive.
+const PRELOADED_FONTS = [interRegular, interMedium, newsreaderMedium, wordmarkFont];
 
 function NotFoundComponent() {
   return (
@@ -91,6 +99,14 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "twitter:card", content: "summary" },
     ],
     links: [
+      ...PRELOADED_FONTS.map((href) => ({
+        rel: "preload",
+        href,
+        as: "font",
+        type: "font/woff2",
+        // Required for font preloads, even from the same site.
+        crossOrigin: "anonymous" as const,
+      })),
       {
         rel: "stylesheet",
         href: appCss,

@@ -27,8 +27,10 @@ export const Route = createFileRoute("/journal")({
 });
 
 function JournalPage() {
-  const { data: recipes = [] } = useRecipes();
-  const { data: captures = [], isPending: capturesLoading } = useCooks();
+  const recipesQuery = useRecipes();
+  const cooksQuery = useCooks();
+  const { data: recipes = [] } = recipesQuery;
+  const { data: captures = [] } = cooksQuery;
   const deleteCook = useDeleteCook();
   // The cook waiting on the delete confirmation, if any.
   const [toDelete, setToDelete] = useState<Capture | null>(null);
@@ -48,6 +50,41 @@ function JournalPage() {
   // Keep the slide in range when slides are removed.
   const index = Math.min(slide, Math.max(total - 1, 0));
   const go = (n: number) => setSlide((index + n + total) % total);
+
+  // The stats need both lists, so nothing shows until both are in. Otherwise the
+  // counts would tick up from 0 and the sections would push each other down.
+  if (recipesQuery.isPending || cooksQuery.isPending) {
+    return (
+      <AppShell>
+        {/* Centred on the screen like the sign-in check's spinner, which it follows on a reload. */}
+        <div
+          className="pointer-events-none fixed inset-x-0 top-0 h-screen grid place-items-center"
+          role="status"
+        >
+          <Loader2 className="size-6 animate-spin text-muted-foreground" />
+          <span className="sr-only">Loading your journal</span>
+        </div>
+      </AppShell>
+    );
+  }
+
+  // Only when there's nothing to show: a failed refresh keeps the loaded journal.
+  const loadError =
+    (!recipesQuery.data && recipesQuery.error) || (!cooksQuery.data && cooksQuery.error);
+  if (loadError) {
+    return (
+      <AppShell>
+        <div className="mx-auto w-full max-w-7xl px-4 pt-4 md:px-5 md:pt-6 lg:px-10 lg:pt-12">
+          <p
+            className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700"
+            role="alert"
+          >
+            Couldn't load your journal: {loadError.message}
+          </p>
+        </div>
+      </AppShell>
+    );
+  }
 
   return (
     <AppShell>
@@ -162,7 +199,7 @@ function JournalPage() {
           </section>
         )}
 
-        {!capturesLoading && captures.length === 0 && (
+        {captures.length === 0 && (
           <section className="rounded-2xl md:rounded-3xl border-2 border-dashed border-line bg-muted/50 px-5 py-10 md:px-6 md:py-16 lg:py-24 flex flex-col items-center text-center gap-3">
             <Camera className="size-7 text-muted-foreground" />
             <p className="font-display text-2xl font-medium">No cooks logged yet</p>
