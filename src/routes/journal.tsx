@@ -45,11 +45,21 @@ function JournalPage() {
   const favourites = captures.filter((c) => c.featured);
   const [pickerOpen, setPickerOpen] = useState(false);
 
-  const [slide, setSlide] = useState(0);
+  // Counts on past the last photo (and below 0) instead of wrapping, so going from
+  // the last photo to the first slides one step on, not back through all of them.
+  const [position, setPosition] = useState(0);
   const total = favourites.length;
-  // Keep the slide in range when slides are removed.
-  const index = Math.min(slide, Math.max(total - 1, 0));
-  const go = (n: number) => setSlide((index + n + total) % total);
+  const index = total > 0 ? wrap(position, total) : 0;
+  const go = (n: number) => setPosition((current) => current + n);
+  // Start over when photos are added or removed.
+  const [lastTotal, setLastTotal] = useState(total);
+  if (lastTotal !== total) {
+    setLastTotal(total);
+    setPosition(0);
+  }
+  // The photos repeat on both sides, far enough for the longest jump the dots can make.
+  const reach = Math.max(total - 1, 0);
+  const slidePositions = Array.from({ length: reach * 2 + 1 }, (_, i) => position - reach + i);
 
   // The stats need both lists, so nothing shows until both are in. Otherwise the
   // counts would tick up from 0 and the sections would push each other down.
@@ -140,14 +150,27 @@ function JournalPage() {
                 </button>
               </div>
             ) : (
-              <div className="relative rounded-2xl md:rounded-3xl overflow-hidden ring-1 ring-line bg-muted aspect-4/3 md:aspect-video">
+              <div className="relative rounded-2xl md:rounded-3xl overflow-hidden ring-1 ring-line bg-muted aspect-4/3">
                 <div
-                  className="flex h-full transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
-                  style={{ transform: `translateX(-${index * 100}%)` }}
+                  key={total}
+                  className="relative h-full transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                  style={{ transform: `translateX(${position * -100}%)` }}
                 >
-                  {favourites.map((f) => (
-                    <Slide key={f.id} capture={f} recipe={getRecipe(f.recipeId)} />
-                  ))}
+                  {slidePositions.map((p) => {
+                    const f = favourites[wrap(p, total)];
+                    return (
+                      // Inert while off screen: focusing a hidden slide would make the
+                      // browser scroll to it and throw the slideshow out of step.
+                      <div
+                        key={p}
+                        inert={p !== position}
+                        className="absolute inset-0"
+                        style={{ left: `${p * 100}%`, width: "100%" }}
+                      >
+                        <Slide capture={f} recipe={getRecipe(f.recipeId)} />
+                      </div>
+                    );
+                  })}
                 </div>
 
                 {total > 1 && (
@@ -177,7 +200,7 @@ function JournalPage() {
                       {favourites.map((f, i) => (
                         <button
                           key={f.id}
-                          onClick={() => setSlide(i)}
+                          onClick={() => go(i - index)}
                           aria-label={`Go to ${i + 1}`}
                           className={`h-1.5 rounded-full transition-all ${
                             i === index ? "w-6 bg-bone" : "w-1.5 bg-bone/50 hover:bg-bone/80"
@@ -284,6 +307,11 @@ function JournalPage() {
   );
 }
 
+/** The remainder of n / total, but never negative: -1 of 3 is 2. */
+function wrap(n: number, total: number) {
+  return ((n % total) + total) % total;
+}
+
 /** One slideshow slide. Links to its recipe, unless the recipe was deleted. */
 function Slide({ capture: f, recipe }: { capture: Capture; recipe?: RecipeSummary }) {
   const inner = (
@@ -306,7 +334,7 @@ function Slide({ capture: f, recipe }: { capture: Capture; recipe?: RecipeSummar
       </div>
     </>
   );
-  const className = "relative block size-full shrink-0 basis-full";
+  const className = "relative block size-full overflow-hidden";
   return recipe ? (
     <Link to="/recipe/$id" params={{ id: recipe.id }} className={className}>
       {inner}
@@ -388,13 +416,15 @@ function CaptureTile({
           </div>
         </div>
       </div>
-      <figcaption className="px-1 pt-2 flex justify-between items-baseline gap-2">
-        <span className="min-w-0 truncate text-[11px] font-display italic text-muted-foreground">
-          "{c.caption}"
-        </span>
-        <span className="text-[10px] uppercase tracking-widest text-muted-foreground shrink-0">
+      <figcaption className="px-1 pt-2">
+        <p className="text-[10px] uppercase tracking-widest text-muted-foreground">
           {formatDate(c.date)}
-        </span>
+        </p>
+        {c.caption && (
+          <p className="mt-0.5 line-clamp-2 wrap-break-word text-[13px] leading-snug font-display italic text-muted-foreground">
+            {c.caption}
+          </p>
+        )}
       </figcaption>
     </>
   );
@@ -429,7 +459,7 @@ function formatDate(isoDate: string) {
 }
 
 /** Approximate caption height, as a fraction of column width, for column balancing. */
-const CAPTION_HEIGHT = 0.15;
+const CAPTION_HEIGHT = 0.25;
 
 /** Tile shapes as [width, height]: mostly portrait, like a Pinterest feed. */
 const TILE_RATIOS: [number, number][] = [

@@ -10,6 +10,9 @@ import {
 } from "@/components/ui/dialog";
 import { useLogCook } from "@/lib/cooks";
 
+/** Longest caption allowed. The journal grid cuts off anything past two lines. */
+const MAX_CAPTION_LENGTH = 70;
+
 const today = () => new Date().toISOString().slice(0, 10);
 
 /** "Log a cook" button that opens a dialog for a photo, date and caption. */
@@ -137,15 +140,18 @@ export function LogCookDialog({
           </label>
 
           <label className="block">
-            <span className="text-[10px] uppercase tracking-[0.25em] font-semibold text-muted-foreground block mb-1.5">
-              Caption
+            <span className="flex items-baseline justify-between mb-1.5 text-muted-foreground">
+              <span className="text-[10px] uppercase tracking-[0.25em] font-semibold">Caption</span>
+              <span className="text-[11px] tabular-nums" aria-hidden>
+                {caption.length}/{MAX_CAPTION_LENGTH}
+              </span>
             </span>
             <input
               type="text"
               value={caption}
               onChange={(event) => setCaption(event.target.value)}
               placeholder="Sunday dinner with the family"
-              maxLength={200}
+              maxLength={MAX_CAPTION_LENGTH}
               className="w-full h-10 rounded-lg bg-background ring-1 ring-line px-3 text-sm outline-none focus:ring-accent"
             />
           </label>
