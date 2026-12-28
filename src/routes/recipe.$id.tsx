@@ -11,6 +11,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { CookingModeSwitch } from "@/components/cooking-mode-switch";
 import { DeleteRecipeButton } from "@/components/delete-recipe-button";
 import { LogCookDialog } from "@/components/log-cook-dialog";
 import { RecipeImage } from "@/components/recipe-image";
@@ -280,7 +281,7 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
 
         {/* On phones the sidebar dissolves (display: contents) so its parts can be
             ordered around the recipe: title, photo, favourite/share, log cook,
-            scaling, the recipe itself, then cook notes. On wide screens it's a
+            cooking mode, scaling, the recipe itself, then cook notes. On wide screens it's a
             normal sticky column in the same order. */}
         <div className="flex flex-col gap-5 md:gap-8 lg:grid lg:grid-cols-[420px_1fr] lg:gap-16">
           {/* Sticky sidebar */}
@@ -322,6 +323,9 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
             )}
 
             <LogCookDialog recipeId={recipe.id} recipeTitle={recipe.title} />
+
+            {/* Phones and tablets only: computers rarely sleep mid-recipe. */}
+            <CookingModeSwitch className="lg:hidden" />
 
             {/* Scaling sits right above the ingredients it changes. */}
             <div>

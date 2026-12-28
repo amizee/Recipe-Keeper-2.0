@@ -6,7 +6,7 @@ A personal recipe keeper and cooking journal. Import a recipe from almost any we
 
 - **Import:** paste a recipe link to get an editable draft with ingredients, steps, servings and a photo. Parsing is rule-based and uses no AI. Sites that block automatic requests can't be imported.
 - **Library:** search recipes by name or ingredient, filter by category, and mark favourites.
-- **Recipe page:** scale ingredients by servings, tick them off as you go, highlight the current step, keep dated cook notes, and share the recipe as text.
+- **Recipe page:** scale ingredients by servings, tick them off as you go, highlight the current step, keep the screen on with cooking mode (phones and tablets), keep dated cook notes, and share the recipe as text.
 - **Journal:** log a cook with a photo, date and short caption. Browse every photo, search by recipe, and pick favourites for a slideshow.
 - **Accounts:** sign in with email and password. Each person sees only their own recipes, notes and photos.
 - **Light and dark themes**, on phones and desktops.
