@@ -1,6 +1,6 @@
 import { FunctionsFetchError, FunctionsHttpError } from "@supabase/supabase-js";
 import { toRecipeCategory, type RecipeCategory } from "@/lib/categories";
-import type { Ingredient } from "@/lib/recipes";
+import type { Ingredient, Step } from "@/lib/recipes";
 import { capitalizeFirst, capitalizeWords } from "@/lib/utils";
 
 /** An ingredient as the import function returns it, or as saved in a recipe. */
@@ -11,8 +11,11 @@ type ImportedIngredient = {
   section?: string | null;
 };
 
+/** A step as the import function returns it, or as saved in a recipe. */
+type ImportedStep = { content?: string; section?: string | null };
+
 /**
- * A row of the editable ingredient list. A heading covers the ingredients below
+ * A row of the editable ingredient or step list. A heading covers the rows below
  * it, up to the next heading.
  */
 export type IngredientRow = IngredientItemRow | HeadingRow;
@@ -23,6 +26,8 @@ export type IngredientItemRow = {
   qty: string;
   unit: string;
 };
+export type StepRow = StepItemRow | HeadingRow;
+export type StepItemRow = { kind: "step"; id: string; content: string };
 export type HeadingRow = { kind: "heading"; id: string; text: string };
 
 let lastRowId = 0;
@@ -42,7 +47,7 @@ export type ImportDraft = {
   category: RecipeCategory;
   note: string;
   ingredients: IngredientRow[];
-  steps: string[];
+  steps: StepRow[];
 };
 
 export const EMPTY_IMPORT_DRAFT: ImportDraft = {
@@ -61,37 +66,59 @@ export const EMPTY_IMPORT_DRAFT: ImportDraft = {
   steps: [],
 };
 
-export function createEmptyIngredient(): IngredientRow {
+export function createEmptyIngredient(): IngredientItemRow {
   return { kind: "ingredient", id: nextRowId(), name: "", qty: "", unit: "" };
 }
 
-export function createEmptyHeading(): IngredientRow {
+export function createEmptyStep(): StepItemRow {
+  return { kind: "step", id: nextRowId(), content: "" };
+}
+
+export function createEmptyHeading(): HeadingRow {
   return { kind: "heading", id: nextRowId(), text: "" };
 }
 
-/** Lists the ingredients, adding a heading row wherever the section changes. */
-export function toIngredientRows(items: ImportedIngredient[]): IngredientRow[] {
-  const rows: IngredientRow[] = [];
+/** Lists the items, adding a heading row wherever the section changes. */
+function addHeadings<Item>(items: { row: Item; section?: string | null }[]) {
+  const rows: (Item | HeadingRow)[] = [];
   let currentSection = "";
   for (const item of items) {
-    const name = capitalizeFirst(item.name ?? "");
-    if (!name) continue;
-
     const section = capitalizeWords(item.section ?? "");
     if (section && section !== currentSection) {
       rows.push({ kind: "heading", id: nextRowId(), text: section });
     }
     currentSection = section;
-
-    rows.push({
-      kind: "ingredient",
-      id: nextRowId(),
-      name,
-      qty: (item.qty ?? "").toString().trim(),
-      unit: (item.unit ?? "").trim(),
-    });
+    rows.push(item.row);
   }
   return rows;
+}
+
+export function toIngredientRows(items: ImportedIngredient[]): IngredientRow[] {
+  return addHeadings(
+    items
+      .map(({ name, qty, unit, section }) => ({
+        row: {
+          kind: "ingredient" as const,
+          id: nextRowId(),
+          name: capitalizeFirst(name ?? ""),
+          qty: (qty ?? "").toString().trim(),
+          unit: (unit ?? "").trim(),
+        },
+        section,
+      }))
+      .filter(({ row }) => row.name),
+  );
+}
+
+export function toStepRows(steps: ImportedStep[]): StepRow[] {
+  return addHeadings(
+    steps
+      .map(({ content, section }) => ({
+        row: { kind: "step" as const, id: nextRowId(), content: (content ?? "").trim() },
+        section,
+      }))
+      .filter(({ row }) => row.content),
+  );
 }
 
 /**
@@ -112,11 +139,26 @@ function rowsToIngredients(rows: IngredientRow[]) {
   return ingredients;
 }
 
+/** The same for the steps. */
+function rowsToSteps(rows: StepRow[]): Step[] {
+  const steps: Step[] = [];
+  let section: string | null = null;
+  for (const row of rows) {
+    if (row.kind === "heading") {
+      section = capitalizeWords(row.text) || section;
+      continue;
+    }
+    const content = row.content.trim();
+    if (content) steps.push({ content, section });
+  }
+  return steps;
+}
+
 /** The ingredients and steps ready to save, or what the user needs to fix first. */
 export function checkRecipeContent(
   rows: IngredientRow[],
-  steps: string[],
-): { ingredients: Ingredient[]; steps: string[] } | { error: string } {
+  stepRows: StepRow[],
+): { ingredients: Ingredient[]; steps: Step[] } | { error: string } {
   const ingredients = rowsToIngredients(rows).map(({ qtyRaw, ...ingredient }) => ({
     ...ingredient,
     qty: Number.parseFloat(qtyRaw),
@@ -128,27 +170,34 @@ export function checkRecipeContent(
     return { error: `Ingredient '${invalidQty.name}' must have a numeric quantity.` };
   }
 
-  const cleanSteps = steps.map((step) => step.trim()).filter((step) => step.length > 0);
-  if (cleanSteps.length === 0) {
+  const steps = rowsToSteps(stepRows);
+  if (steps.length === 0) {
     return { error: "Add at least one preparation step before saving." };
   }
-  return { ingredients, steps: cleanSteps };
+  return { ingredients, steps };
 }
 
-export type IngredientGroup = {
-  /** Null for ingredients above the first heading. */
+/** Any row of an editable list that isn't a heading. */
+export type ItemRow = IngredientItemRow | StepItemRow;
+
+export type RowGroup<Item extends ItemRow> = {
+  /** Null for items above the first heading. */
   heading: HeadingRow | null;
-  items: { row: IngredientItemRow; index: number }[];
+  items: { row: Item; index: number }[];
   /** Where the group's rows begin in the full list, and the position just after them. */
   start: number;
   end: number;
 };
 
-/** Splits the ingredient list at its headings, so each part can be shown as a box. */
-export function groupIngredientRows(rows: IngredientRow[]): IngredientGroup[] {
-  const groups: IngredientGroup[] = [];
+export function isHeading(row: ItemRow | HeadingRow): row is HeadingRow {
+  return row.kind === "heading";
+}
+
+/** Splits a list at its headings, so each part can be shown as a box. */
+export function groupRows<Item extends ItemRow>(rows: (Item | HeadingRow)[]): RowGroup<Item>[] {
+  const groups: RowGroup<Item>[] = [];
   rows.forEach((row, index) => {
-    if (row.kind === "heading") {
+    if (isHeading(row)) {
       groups.push({ heading: row, items: [], start: index, end: index + 1 });
       return;
     }
@@ -161,12 +210,7 @@ export function groupIngredientRows(rows: IngredientRow[]): IngredientGroup[] {
 }
 
 /** Moves the rows from `start` up to `end` so they come before the row now at `to`. */
-export function moveIngredientRows(
-  rows: IngredientRow[],
-  start: number,
-  end: number,
-  to: number,
-): IngredientRow[] {
+export function moveRows<Row>(rows: Row[], start: number, end: number, to: number): Row[] {
   if (to >= start && to <= end) return rows;
   const moved = rows.slice(start, end);
   return to < start
@@ -175,14 +219,18 @@ export function moveIngredientRows(
 }
 
 export function normalizeDraft(
-  input: Partial<Omit<ImportDraft, "ingredients">> & {
+  input: Partial<Omit<ImportDraft, "ingredients" | "steps">> & {
     sourceUrl: string;
     ingredients?: ImportedIngredient[];
+    /** Plain strings from versions of the import function without step sections. */
+    steps?: (ImportedStep | string)[];
   },
 ): ImportDraft {
   const ingredients = toIngredientRows(input.ingredients ?? []);
 
-  const steps = (input.steps ?? []).map((step) => step.trim()).filter((step) => step.length > 0);
+  const steps = toStepRows(
+    (input.steps ?? []).map((step) => (typeof step === "string" ? { content: step } : step)),
+  );
 
   return {
     sourceUrl: input.sourceUrl,

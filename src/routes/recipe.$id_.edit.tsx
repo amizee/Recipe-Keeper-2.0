@@ -2,7 +2,8 @@ import { useState } from "react";
 import { createFileRoute, Link, useBlocker, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
-import { EDITOR_CARD, IngredientEditor } from "@/components/ingredient-editor";
+import { IngredientEditor } from "@/components/ingredient-editor";
+import { EDITOR_CARD } from "@/components/sectioned-list-editor";
 import { StepsEditor } from "@/components/steps-editor";
 import {
   AlertDialog,
@@ -16,7 +17,12 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { checkRecipeContent, toIngredientRows } from "@/lib/recipe-import";
+import {
+  checkRecipeContent,
+  createEmptyStep,
+  toIngredientRows,
+  toStepRows,
+} from "@/lib/recipe-import";
 import { useRecipe, useUpdateRecipe, type Recipe } from "@/lib/recipes";
 
 export const Route = createFileRoute("/recipe/$id_/edit")({
@@ -50,8 +56,10 @@ function EditRecipePage() {
 
 function EditRecipeForm({ recipe }: { recipe: Recipe }) {
   const [subtitle, setSubtitle] = useState(recipe.subtitle);
-  const [rows, setRows] = useState(() => toIngredientRows(recipe.ingredients));
-  const [steps, setSteps] = useState(() => (recipe.steps.length > 0 ? recipe.steps : [""]));
+  const [ingredientRows, setIngredientRows] = useState(() => toIngredientRows(recipe.ingredients));
+  const [stepRows, setStepRows] = useState(() =>
+    recipe.steps.length > 0 ? toStepRows(recipe.steps) : [createEmptyStep()],
+  );
   const [isChanged, setIsChanged] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const updateRecipe = useUpdateRecipe();
@@ -66,7 +74,7 @@ function EditRecipeForm({ recipe }: { recipe: Recipe }) {
   });
 
   const save = () => {
-    const content = checkRecipeContent(rows, steps);
+    const content = checkRecipeContent(ingredientRows, stepRows);
     if ("error" in content) {
       setProblem(content.error);
       return;
@@ -141,16 +149,16 @@ function EditRecipeForm({ recipe }: { recipe: Recipe }) {
         </div>
 
         <IngredientEditor
-          rows={rows}
+          rows={ingredientRows}
           onUpdate={(update) => {
-            setRows(update);
+            setIngredientRows(update);
             setIsChanged(true);
           }}
         />
         <StepsEditor
-          steps={steps}
+          rows={stepRows}
           onUpdate={(update) => {
-            setSteps(update);
+            setStepRows(update);
             setIsChanged(true);
           }}
         />

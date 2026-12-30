@@ -12,6 +12,12 @@ export type Ingredient = {
   section: string | null;
 };
 
+export type Step = {
+  content: string;
+  /** The subheading it's listed under, such as "For the topping". */
+  section: string | null;
+};
+
 /** A recipe as shown in lists: enough to render a card and search by ingredient. */
 export type RecipeSummary = {
   id: string;
@@ -33,7 +39,7 @@ export type RecipeSummary = {
 
 export type Recipe = RecipeSummary & {
   ingredients: Ingredient[];
-  steps: string[];
+  steps: Step[];
 };
 
 const SUMMARY_COLUMNS =
@@ -94,13 +100,13 @@ async function fetchRecipe(id: string): Promise<Recipe | null> {
   const { data, error } = await supabase
     .from("recipes")
     .select(
-      `${SUMMARY_COLUMNS}, ingredients(name, qty, unit, section, sort_order), steps(step_number, content)`,
+      `${SUMMARY_COLUMNS}, ingredients(name, qty, unit, section, sort_order), steps(step_number, content, section)`,
     )
     .eq("id", id)
     .returns<
       (RecipeRow & {
         ingredients: (Ingredient & { sort_order: number })[];
-        steps: { step_number: number; content: string }[];
+        steps: (Step & { step_number: number })[];
       })[]
     >()
     .maybeSingle();
@@ -112,7 +118,7 @@ async function fetchRecipe(id: string): Promise<Recipe | null> {
     .map(({ name, qty, unit, section }) => ({ name, qty: Number(qty), unit, section }));
   const steps = [...data.steps]
     .sort((a, b) => a.step_number - b.step_number)
-    .map((step) => step.content);
+    .map(({ content, section }) => ({ content, section }));
 
   return {
     ...toSummary(
@@ -161,7 +167,7 @@ export function useUpdateRecipe() {
       id: string;
       subtitle: string;
       ingredients: Ingredient[];
-      steps: string[];
+      steps: Step[];
     }) => {
       const { error } = await supabase.rpc("update_recipe_content", {
         p_recipe_id: recipe.id,

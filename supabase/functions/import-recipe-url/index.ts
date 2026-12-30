@@ -10,6 +10,12 @@ type DraftIngredient = {
   section: string;
 };
 
+type DraftStep = {
+  content: string;
+  /** The subheading it's listed under, or "" for none. */
+  section: string;
+};
+
 type DraftResponse = {
   sourceUrl: string;
   extractionMethod: ParseMethod;
@@ -23,7 +29,7 @@ type DraftResponse = {
   category: string;
   note: string;
   ingredients: DraftIngredient[];
-  steps: string[];
+  steps: DraftStep[];
 };
 
 const CORS_HEADERS = {
@@ -212,7 +218,7 @@ function parseFromJsonLd(html: string) {
   );
   const ingredients = parseIngredientStrings(
     ingredientValues,
-    inlineSections ?? findIngredientSections(html, ingredientValues, title),
+    inlineSections ?? findListSections(html, ingredientValues, title),
   );
 
   return {
@@ -233,7 +239,7 @@ function parseFromJsonLd(html: string) {
     category: toSingleString(recipe.recipeCategory),
     note: extractRecipeNotes(html),
     ingredients,
-    steps: parseJsonLdInstructions(recipe.recipeInstructions),
+    steps: resolveStepSections(parseJsonLdInstructions(recipe.recipeInstructions), html, title),
     warnings: [],
   };
 }
@@ -330,9 +336,9 @@ function parseFromMicrodata(html: string) {
   if (instructionBlocks.length === 0) {
     instructionBlocks = elementsInner(html, classOpenTag("jetpack-recipe-directions"));
   }
-  const stepValues = instructionBlocks.flatMap(splitIntoLines);
+  const stepLines = instructionBlocks.flatMap(splitIntoLines);
 
-  if (ingredientValues.length === 0 && stepValues.length === 0) {
+  if (ingredientValues.length === 0 && stepLines.length === 0) {
     return null;
   }
 
@@ -361,9 +367,9 @@ function parseFromMicrodata(html: string) {
     note: "",
     ingredients: parseIngredientStrings(
       ingredientValues,
-      inlineSections ?? findIngredientSections(html, ingredientValues, title),
+      inlineSections ?? findListSections(html, ingredientValues, title),
     ),
-    steps: stepValues,
+    steps: resolveMicrodataSteps(stepLines, html, title),
     warnings: [],
   };
 }
@@ -426,13 +432,22 @@ function itempropAttribute(html: string, prop: string, attributes: string) {
   return value ? sanitize(value[1]) : "";
 }
 
-/** One line per paragraph, list item or line break, without empty ones. */
-function splitIntoLines(innerHtml: string): string[] {
+type StepLine = { text: string; isHeading: boolean };
+
+/** One line per paragraph, list item, heading or line break, without empty ones. */
+function splitIntoLines(innerHtml: string): StepLine[] {
+  // Splitting on a pattern with a group keeps the headings, at the odd positions.
   return innerHtml
-    .replace(/<br\s*\/?\s*>|<\/(?:p|li|div|h[1-6])>/gi, "\n")
-    .split("\n")
-    .map(sanitize)
-    .filter(Boolean);
+    .split(/<h[1-6]\b[^>]*>([\s\S]*?)<\/h[1-6]>/i)
+    .flatMap((part, index) => {
+      if (index % 2 === 1) return [{ text: sanitize(part), isHeading: true }];
+      return part
+        .replace(/<br\s*\/?\s*>|<\/(?:p|li|div)>/gi, "\n")
+        .split("\n")
+        .map(sanitize)
+        .map((text) => ({ text, isHeading: isStepHeading(text) }));
+    })
+    .filter((line) => line.text);
 }
 
 /** "Double Chocolate Layer Cake | Community Recipes | Nigella" → "Double Chocolate Layer Cake" */
@@ -471,7 +486,7 @@ function normalizeDraft(
     category: string;
     note: string;
     ingredients: DraftIngredient[];
-    steps: string[];
+    steps: DraftStep[];
     warnings: string[];
   },
   sourceUrl: string,
@@ -497,7 +512,9 @@ function normalizeDraft(
     }))
     .filter((item) => item.name.length > 0);
 
-  const steps = input.steps.map(sanitize).filter(Boolean);
+  const steps = input.steps
+    .map((step) => ({ content: sanitize(step.content), section: sanitize(step.section) }))
+    .filter((step) => step.content.length > 0);
 
   if (!title) warnings.push("Title could not be detected.");
   if (ingredients.length === 0) warnings.push("No ingredients were detected.");
@@ -606,9 +623,9 @@ const UNICODE_FRACTIONS: Record<string, string> = {
   "⅞": "7/8",
 };
 
-// One piece of the page's ingredient list, in the order tried:
+// One piece of the page's ingredient or step list, in the order tried:
 // - a group name marked by its class, in any tag: WP Recipe Maker's
-//   "wprm-recipe-ingredient-group-name", Dotdash Meredith's
+//   "wprm-recipe-ingredient-group-name" (or "-instruction-"), Dotdash Meredith's
 //   "…structured-ingredients__list-heading" (Simply Recipes, Allrecipes, Serious Eats)
 // - a heading tag
 // - a short paragraph right before a list, used as its title (King Arthur: <p>Dough</p><ul>)
@@ -616,7 +633,7 @@ const UNICODE_FRACTIONS: Record<string, string> = {
 // - a list item's own text
 const LIST_TOKEN_PATTERN = new RegExp(
   [
-    String.raw`<(?<groupTag>[a-z][a-z0-9]*)\b[^>]*\bclass=["'][^"']*\b[\w-]*ingredient[\w-]*(?:group-name|heading|header|subhead)[\w-]*[^>]*>(?<group>[\s\S]*?)<\/\k<groupTag>>`,
+    String.raw`<(?<groupTag>[a-z][a-z0-9]*)\b[^>]*\bclass=["'][^"']*\b[\w-]*(?:ingredient|instruction|direction)[\w-]*(?:group-name|heading|header|subhead)[\w-]*[^>]*>(?<group>[\s\S]*?)<\/\k<groupTag>>`,
     String.raw`<(?<tag>h[2-6])\b[^>]*>(?<heading>[\s\S]*?)<\/\k<tag>>`,
     String.raw`<(?<listTitleTag>p)\b[^>]*>(?<listTitle>(?:(?!<\/?p\b)[^]){1,120}?)<\/p>\s*(?=<(?:ul|ol)\b)`,
     String.raw`<p\b[^>]*\bclass=["'][^"']*\bingredient[^"']*["'][^>]*>(?<paragraphItem>[\s\S]*?)<\/p>`,
@@ -627,12 +644,16 @@ const LIST_TOKEN_PATTERN = new RegExp(
 
 type Heading = { text: string; tag: string };
 
+/** Headings that name the whole list, or just number a step, rather than a part of the recipe. */
+const GENERIC_LIST_HEADING =
+  /^(?:ingredients|(?:(?:cooking|preparation|recipe) )?(?:instructions|directions|method|steps)|preparation|step\s*\d+)$/i;
+
 /**
- * The subheading each ingredient is listed under on the page, such as "For the
- * topping". Recipe data leaves these out, so they're read from the page's own list.
+ * The subheading each ingredient or step is listed under on the page, such as "For
+ * the topping". Recipe data leaves these out, so they're read from the page's own list.
  * Returns [] when there are none, or when the list can't be matched with certainty.
  */
-function findIngredientSections(html: string, items: string[], title: string): string[] {
+function findListSections(html: string, items: string[], title: string): string[] {
   const wanted = items.map(toMatchKey);
   if (wanted.length === 0 || wanted.includes("")) return [];
 
@@ -652,16 +673,16 @@ function findIngredientSections(html: string, items: string[], title: string): s
     }
   }
 
-  // Find all the ingredients in order, preferring where they sit closest together:
+  // Find all the items in order, preferring where they sit closest together:
   // an earlier list elsewhere on the page may mention one of them too.
   let best: { span: number; headings: Heading[] } | null = null;
   for (let start = 0; start < listed.length; start++) {
-    if (!isSameIngredient(listed[start].key, wanted[0])) continue;
+    if (!isSameItem(listed[start].key, wanted[0])) continue;
 
     const headings: Heading[] = [];
     let end = start;
     for (; end < listed.length && headings.length < wanted.length; end++) {
-      if (isSameIngredient(listed[end].key, wanted[headings.length])) {
+      if (isSameItem(listed[end].key, wanted[headings.length])) {
         headings.push(listed[end].heading);
       }
     }
@@ -677,7 +698,7 @@ function findIngredientSections(html: string, items: string[], title: string): s
   const next = headings.find((other) => other !== first);
   const isPageHeading =
     first.tag !== next?.tag ||
-    /^ingredients$/i.test(first.text) ||
+    GENERIC_LIST_HEADING.test(first.text) ||
     toMatchKey(first.text) === toMatchKey(title);
   const sections = headings.map((h) => (isPageHeading && h === first ? "" : h.text));
 
@@ -705,7 +726,7 @@ function findLooselyMatchingRun(
   for (let start = 0; start + wanted.length <= listed.length; start++) {
     let hits = 0;
     for (let i = 0; i < wanted.length; i++) {
-      if (isSameIngredient(listed[start + i].key, wanted[i])) hits++;
+      if (isSameItem(listed[start + i].key, wanted[i])) hits++;
     }
     if (hits >= needed && (!best || hits > best.hits)) best = { start, hits };
   }
@@ -715,12 +736,12 @@ function findLooselyMatchingRun(
 }
 
 /**
- * Whether an item on the page is this ingredient from the recipe data. The page
+ * Whether an item on the page is this ingredient or step from the recipe data. The page
  * may add a note the data leaves out, such as "8 oz chashu (see how to make it)",
  * so it only has to start with the data's text. Very short keys must match
  * exactly, so "salt" doesn't match "salted butter".
  */
-function isSameIngredient(pageKey: string, dataKey: string) {
+function isSameItem(pageKey: string, dataKey: string) {
   return pageKey === dataKey || (dataKey.length >= 8 && pageKey.startsWith(dataKey));
 }
 
@@ -920,28 +941,116 @@ function findClosingParen(value: string, open: number) {
   return -1;
 }
 
-function parseJsonLdInstructions(value: unknown): string[] {
+/** The steps in the recipe data, each with the name of the HowToSection it's in, if any. */
+function parseJsonLdInstructions(value: unknown, section = ""): DraftStep[] {
   if (!value) return [];
 
-  if (typeof value === "string") return [value];
+  if (typeof value === "string") return [{ content: value, section }];
 
   if (Array.isArray(value)) {
-    return value.flatMap((item) => parseJsonLdInstructions(item));
+    return value.flatMap((item) => parseJsonLdInstructions(item, section));
   }
 
   if (typeof value === "object") {
     const obj = value as Record<string, unknown>;
 
+    const isSection = String(obj["@type"] ?? "")
+      .toLowerCase()
+      .includes("howtosection");
+    if (isSection && obj.itemListElement) {
+      return parseJsonLdInstructions(obj.itemListElement, toSingleString(obj.name) || section);
+    }
+
     if (typeof obj.text === "string") {
-      return [obj.text];
+      return [{ content: obj.text, section }];
     }
 
     if (Array.isArray(obj.itemListElement)) {
-      return obj.itemListElement.flatMap((item) => parseJsonLdInstructions(item));
+      return parseJsonLdInstructions(obj.itemListElement, section);
     }
   }
 
   return [];
+}
+
+/**
+ * Settles which subheading each JSON-LD step belongs to: the recipe data's own
+ * sections, else group names written in as steps, else the page's subheadings.
+ */
+function resolveStepSections(parsed: DraftStep[], html: string, title: string): DraftStep[] {
+  const steps = parsed.filter((step) => sanitize(step.content));
+
+  if (steps.some((step) => step.section)) {
+    const named = steps.map((step) => ({
+      ...step,
+      section: cleanStepSection(step.section, title),
+    }));
+    // One section around every step only repeats that these are the steps.
+    return new Set(named.map((step) => step.section)).size > 1
+      ? named
+      : named.map((step) => ({ ...step, section: "" }));
+  }
+
+  const lines = steps.map(({ content }) => ({ text: content, isHeading: isStepHeading(content) }));
+  return groupStepLines(lines, title) ?? addPageSections(steps, html, title);
+}
+
+/** The same for microdata, where headings among the steps are already marked. */
+function resolveMicrodataSteps(lines: StepLine[], html: string, title: string): DraftStep[] {
+  return (
+    groupStepLines(lines, title) ??
+    addPageSections(
+      lines.map((line) => ({ content: line.text, section: "" })),
+      html,
+      title,
+    )
+  );
+}
+
+function addPageSections(steps: DraftStep[], html: string, title: string): DraftStep[] {
+  const sections = findListSections(
+    html,
+    steps.map((step) => step.content),
+    title,
+  );
+  return steps.map((step, index) => ({
+    ...step,
+    section: cleanStepSection(sections[index] ?? "", title),
+  }));
+}
+
+/**
+ * Takes the headings out of a list of step lines and puts them on the steps below.
+ * A heading with no step right after it is kept as a step, so no text is lost.
+ * Null when there are no headings.
+ */
+function groupStepLines(lines: StepLine[], title: string): DraftStep[] | null {
+  const steps: DraftStep[] = [];
+  let section = "";
+  let hasHeadings = false;
+  lines.forEach((line, index) => {
+    const next = lines[index + 1];
+    if (line.isHeading && next && !next.isHeading) {
+      section = cleanStepSection(line.text, title);
+      hasHeadings = true;
+    } else if (!(line.isHeading && GENERIC_LIST_HEADING.test(cleanHeading(line.text)))) {
+      steps.push({ content: line.text, section });
+    }
+  });
+  return hasHeadings ? steps : null;
+}
+
+/** Like isInlineHeading, but a line ending as a sentence, "BAKE UNTIL GOLDEN.", is a step. */
+function isStepHeading(line: string) {
+  return isInlineHeading(line) && !/[.!]$/.test(sanitize(line));
+}
+
+/** Tidies a step subheading, or gives "" when it's only "Method", "Step 1" or the recipe's title. */
+function cleanStepSection(value: string, title: string) {
+  const name = cleanHeading(value);
+  if (GENERIC_LIST_HEADING.test(name) || toMatchKey(name) === toMatchKey(title)) return "";
+  // "FOR THE SAUCE" → "For The Sauce"
+  return name === name.toUpperCase() ? capitalizeWords(name.toLowerCase()) : name;
 }
 
 function extractSourceName(
