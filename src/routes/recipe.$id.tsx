@@ -23,7 +23,7 @@ import {
   useUpdateCookNote,
   type CookNote,
 } from "@/lib/cook-notes";
-import { useRecipe, useSetFavourite, type Ingredient, type Recipe } from "@/lib/recipes";
+import { useRecipe, useSetFavourite, type Ingredient, type Recipe, type Step } from "@/lib/recipes";
 import { Minus, Pencil, Plus, ArrowLeft, Heart, Check, Plus as PlusIcon, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
@@ -489,10 +489,19 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
               <section>
                 <h3 className="font-display text-xl font-medium mb-3 md:mb-6">Preparation</h3>
                 <ol className="space-y-1 md:space-y-2">
-                  {recipe.steps.map((step: string, i: number) => {
+                  {recipe.steps.map((step: Step, i: number) => {
                     const isActive = activeStep === i;
+                    const startsSection =
+                      step.section && step.section !== recipe.steps[i - 1]?.section;
                     return (
                       <li key={i}>
+                        {startsSection && (
+                          <h4
+                            className={`font-display text-base font-medium text-ink mb-2 ${i > 0 ? "pt-5" : ""}`}
+                          >
+                            {step.section}
+                          </h4>
+                        )}
                         <button
                           type="button"
                           onClick={() => setActiveStep(isActive ? null : i)}
@@ -513,7 +522,7 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
                           <p
                             className={`text-[15px] leading-relaxed text-pretty transition ${isActive ? "text-ink" : "text-ink/85"}`}
                           >
-                            {step}
+                            {step.content}
                           </p>
                         </button>
                       </li>

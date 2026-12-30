@@ -31,7 +31,12 @@ function recipeToText(recipe: Recipe) {
 
   if (recipe.steps.length > 0) {
     lines.push("", "Method");
-    recipe.steps.forEach((step, index) => lines.push(`${index + 1}. ${step}`));
+    let currentSection: string | null = null;
+    recipe.steps.forEach(({ content, section }, index) => {
+      if (section && section !== currentSection) lines.push("", `${section}:`);
+      currentSection = section;
+      lines.push(`${index + 1}. ${content}`);
+    });
   }
 
   if (recipe.sourceUrl) lines.push("", `Original recipe: ${recipe.sourceUrl}`);

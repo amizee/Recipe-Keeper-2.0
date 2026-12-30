@@ -4,7 +4,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft, Loader2, WandSparkles } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
-import { EDITOR_CARD, IngredientEditor } from "@/components/ingredient-editor";
+import { IngredientEditor } from "@/components/ingredient-editor";
+import { EDITOR_CARD } from "@/components/sectioned-list-editor";
 import { StepsEditor } from "@/components/steps-editor";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,6 +23,7 @@ import { supabase } from "@/lib/supabase/client";
 import {
   checkRecipeContent,
   createEmptyIngredient,
+  createEmptyStep,
   describeInvokeError,
   draftToInsertPayload,
   EMPTY_IMPORT_DRAFT,
@@ -29,6 +31,7 @@ import {
   slugifyRecipeId,
   type ImportDraft,
   type IngredientRow,
+  type StepRow,
 } from "@/lib/recipe-import";
 
 export const Route = createFileRoute("/import")({
@@ -96,7 +99,7 @@ function ImportPage() {
         normalized.ingredients = [createEmptyIngredient()];
       }
       if (normalized.steps.length === 0) {
-        normalized.steps = [""];
+        normalized.steps = [createEmptyStep()];
       }
 
       setDraft(normalized);
@@ -168,7 +171,7 @@ function ImportPage() {
         content.steps.map((step, index) => ({
           recipe_id: recipeId,
           step_number: index + 1,
-          content: step,
+          ...step,
         })),
       );
 
@@ -198,7 +201,7 @@ function ImportPage() {
     );
   };
 
-  const updateSteps = (update: (steps: string[]) => string[]) => {
+  const updateSteps = (update: (rows: StepRow[]) => StepRow[]) => {
     setDraft((current) => (current ? { ...current, steps: update(current.steps) } : current));
   };
 
@@ -213,16 +216,9 @@ function ImportPage() {
         </Link>
 
         <header className="mb-4 md:mb-8">
-          <p className="hidden md:block text-[11px] uppercase tracking-[0.25em] text-muted-foreground mb-2">
-            Deterministic import
-          </p>
           <h1 className="font-display text-2xl md:text-4xl lg:text-6xl font-medium tracking-tight">
             Import from URL
           </h1>
-          <p className="hidden md:block text-sm text-muted-foreground mt-3 max-w-2xl">
-            Paste a public recipe link. We parse structured fields (JSON-LD and HTML metadata),
-            review and edit everything, then save.
-          </p>
         </header>
 
         <section className="rounded-2xl bg-card ring-1 ring-line p-4 md:p-5 lg:p-7 mb-5 md:mb-8">
@@ -365,7 +361,7 @@ function ImportPage() {
 
             <IngredientEditor rows={draft.ingredients} onUpdate={updateIngredients} />
 
-            <StepsEditor steps={draft.steps} onUpdate={updateSteps} />
+            <StepsEditor rows={draft.steps} onUpdate={updateSteps} />
 
             <div className="flex justify-end">
               <Button
