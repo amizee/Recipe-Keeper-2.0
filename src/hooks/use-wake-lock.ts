@@ -1,17 +1,22 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
 /**
  * Keeps the screen on while enabled. Browsers drop the lock whenever the page
  * is hidden (switching apps, locking the phone), so it's taken again on return.
- * If the lock can't be had, this turns itself off and sets an error. Leaving
- * the page that uses it lets the screen sleep again.
+ * Returns an error message if the lock can't be had. Leaving the page that uses
+ * it lets the screen sleep again.
  */
-export function useWakeLock() {
-  const [enabled, setEnabled] = useState(false);
+export function useWakeLock(enabled: boolean): string | null {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    setError(null);
     if (!enabled) return;
+    // Missing in older browsers, and on pages not served over HTTPS.
+    if (!("wakeLock" in navigator)) {
+      setError("This browser can't keep the screen on.");
+      return;
+    }
     let lock: WakeLockSentinel | null = null;
     let requesting = false;
     let stopped = false;
@@ -28,13 +33,13 @@ export function useWakeLock() {
           return;
         }
         lock = next;
+        setError(null);
         // The phone can also drop the lock while the page is still showing.
         next.addEventListener("release", () => void acquire());
       } catch {
         // Hidden mid-request: coming back to the page tries again.
         if (stopped || document.visibilityState !== "visible") return;
         setError("Couldn't keep the screen on. Check that battery saver is off.");
-        setEnabled(false);
       } finally {
         requesting = false;
       }
@@ -51,15 +56,5 @@ export function useWakeLock() {
     };
   }, [enabled]);
 
-  const toggle = useCallback(() => {
-    // Missing in older browsers, and on pages not served over HTTPS.
-    if (!("wakeLock" in navigator)) {
-      setError("This browser can't keep the screen on.");
-      return;
-    }
-    setError(null);
-    setEnabled((on) => !on);
-  }, []);
-
-  return { enabled, error, toggle };
+  return error;
 }

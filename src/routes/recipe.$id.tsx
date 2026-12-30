@@ -11,11 +11,14 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { CookingModeSwitch } from "@/components/cooking-mode-switch";
+import { TimerBar } from "@/components/cooking-timers";
+import { CookingView } from "@/components/cooking-view";
 import { DeleteRecipeButton } from "@/components/delete-recipe-button";
+import { IngredientChecklist } from "@/components/ingredient-checklist";
 import { LogCookDialog } from "@/components/log-cook-dialog";
 import { RecipeImage } from "@/components/recipe-image";
 import { ShareRecipeMenu } from "@/components/share-recipe-menu";
+import { useCookingSession } from "@/hooks/use-cooking-session";
 import {
   useAddCookNote,
   useCookNotes,
@@ -23,8 +26,9 @@ import {
   useUpdateCookNote,
   type CookNote,
 } from "@/lib/cook-notes";
-import { useRecipe, useSetFavourite, type Ingredient, type Recipe, type Step } from "@/lib/recipes";
-import { Minus, Pencil, Plus, ArrowLeft, Heart, Check, Plus as PlusIcon, X } from "lucide-react";
+import { useRecipe, useSetFavourite, type Recipe, type Step } from "@/lib/recipes";
+import { unlockAlarm } from "@/lib/timer-alarm";
+import { ChefHat, Minus, Pencil, Plus, ArrowLeft, Heart, Plus as PlusIcon, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 // Recipes are private, so they load in the browser once the user's session is known.
@@ -72,7 +76,7 @@ function RecipePage() {
     );
   }
 
-  return <RecipeView recipe={recipe} />;
+  return <RecipeView key={recipe.id} recipe={recipe} />;
 }
 
 // A bullet ("-", "*", "•") or a number ("1." or "1)") that starts a point.
@@ -234,7 +238,9 @@ function CookNoteItem({
 }
 
 function RecipeView({ recipe }: { recipe: Recipe }) {
-  const [servings, setServings] = useState(recipe.baseServings);
+  const cooking = useCookingSession(recipe);
+  const { servings, setServings, step: activeStep, setStep: setActiveStep } = cooking;
+  const [cookingOpen, setCookingOpen] = useState(false);
 
   const { data: notes = [], error: notesLoadError } = useCookNotes(recipe.id);
   const addNoteMutation = useAddCookNote(recipe.id);
@@ -243,8 +249,6 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
   const recipeNotes = useMemo(() => splitNote(recipe.note), [recipe.note]);
   const [draft, setDraft] = useState("");
   const draftRef = useAutoGrow(draft);
-  const [checked, setChecked] = useState<Record<number, boolean>>({});
-  const [activeStep, setActiveStep] = useState<number | null>(null);
   const scale = servings / recipe.baseServings;
 
   const addNote = () => {
@@ -281,7 +285,7 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
 
         {/* On phones the sidebar dissolves (display: contents) so its parts can be
             ordered around the recipe: title, photo, favourite/share, log cook,
-            cooking mode, scaling, the recipe itself, then cook notes. On wide screens it's a
+            start cooking, scaling, the recipe itself, then cook notes. On wide screens it's a
             normal sticky column in the same order. */}
         <div className="flex flex-col gap-5 md:gap-8 lg:grid lg:grid-cols-[420px_1fr] lg:gap-16">
           {/* Sticky sidebar */}
@@ -324,8 +328,22 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
 
             <LogCookDialog recipeId={recipe.id} recipeTitle={recipe.title} />
 
-            {/* Phones and tablets only: computers rarely sleep mid-recipe. */}
-            <CookingModeSwitch className="lg:hidden" />
+            {recipe.steps.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  unlockAlarm();
+                  cooking.start();
+                  setCookingOpen(true);
+                }}
+                className="w-full h-11 rounded-xl bg-card ring-1 ring-accent/40 text-accent text-sm font-medium flex items-center justify-center gap-2 hover:ring-accent/60 transition"
+              >
+                <ChefHat className="size-4" />
+                {cooking.started
+                  ? `Resume cooking · step ${(activeStep ?? 0) + 1} of ${recipe.steps.length}`
+                  : "Start cooking"}
+              </button>
+            )}
 
             {/* Scaling sits right above the ingredients it changes. */}
             <div>
@@ -334,7 +352,7 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
               </label>
               <div className="flex items-center justify-between p-1.5 bg-muted rounded-xl">
                 <button
-                  onClick={() => setServings(Math.max(1, servings - 1))}
+                  onClick={() => setServings(servings - 1)}
                   className="size-10 grid place-items-center bg-card rounded-lg ring-1 ring-line hover:ring-ink/20 transition"
                   aria-label="Decrease"
                 >
@@ -432,58 +450,12 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
                     for {servings}
                   </span>
                 </h3>
-                <ul className="space-y-3">
-                  {recipe.ingredients.map((ing: Ingredient, i: number) => {
-                    const scaled = +(ing.qty * scale).toFixed(2);
-                    const isChecked = !!checked[i];
-                    const startsSection =
-                      ing.section && ing.section !== recipe.ingredients[i - 1]?.section;
-                    return (
-                      <li key={i} className="border-b border-line pb-2.5">
-                        {startsSection && (
-                          <h4
-                            className={`font-display text-base font-medium text-ink mb-4 ${i > 0 ? "pt-5" : ""}`}
-                          >
-                            {ing.section}
-                          </h4>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => setChecked((c) => ({ ...c, [i]: !c[i] }))}
-                          className="w-full flex justify-between items-baseline text-sm gap-4 text-left group"
-                          aria-pressed={isChecked}
-                        >
-                          <span className="flex items-baseline gap-3 min-w-0">
-                            <span
-                              className={`relative inline-block size-4 rounded-sm ring-1 transition shrink-0 translate-y-0.5 ${
-                                isChecked
-                                  ? "bg-accent ring-accent"
-                                  : "ring-line group-hover:ring-ink/40"
-                              }`}
-                            >
-                              {isChecked && (
-                                <Check
-                                  className="size-3 text-accent-foreground absolute inset-0 m-auto"
-                                  strokeWidth={3}
-                                />
-                              )}
-                            </span>
-                            <span
-                              className={`text-ink transition ${isChecked ? "line-through text-muted-foreground" : ""}`}
-                            >
-                              {ing.name}
-                            </span>
-                          </span>
-                          <span
-                            className={`font-mono text-xs whitespace-nowrap transition ${isChecked ? "line-through text-muted-foreground/60" : "text-muted-foreground"}`}
-                          >
-                            {scaled} {ing.unit}
-                          </span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
+                <IngredientChecklist
+                  ingredients={recipe.ingredients}
+                  scale={scale}
+                  checked={cooking.checked}
+                  onToggle={cooking.toggleChecked}
+                />
               </section>
 
               <section>
@@ -558,6 +530,16 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
           </article>
         </div>
       </div>
+
+      {cookingOpen ? (
+        <CookingView recipe={recipe} session={cooking} onClose={() => setCookingOpen(false)} />
+      ) : (
+        // Timers keep going with the cooking view closed; this sits above the phone's nav bar.
+        <TimerBar
+          session={cooking}
+          className="fixed inset-x-4 bottom-22 z-40 mx-auto max-w-sm *:shadow-xl lg:bottom-6"
+        />
+      )}
     </AppShell>
   );
 }
