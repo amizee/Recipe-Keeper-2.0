@@ -68,6 +68,10 @@ export function CookingView({
   return (
     <DialogPrimitive.Root open onOpenChange={(open) => !open && onClose()}>
       <DialogPrimitive.Portal>
+        {/* Radix locks the page's scrolling through the overlay. Without it the page moves
+            behind this view, and the phone's toolbar with it. It's as tall as the screen
+            gets with that toolbar hidden, so the page never shows underneath. */}
+        <DialogPrimitive.Overlay className="fixed inset-x-0 top-0 z-50 h-lvh bg-background" />
         <DialogPrimitive.Content
           aria-describedby={undefined}
           onKeyDown={(event) => {
@@ -113,7 +117,7 @@ export function CookingView({
           {/* The key starts each step scrolled to its top. */}
           <div
             key={showIngredients ? "ingredients" : current}
-            className="flex-1 min-h-0 overflow-y-auto"
+            className="flex-1 min-h-0 overflow-y-auto overscroll-contain"
           >
             <div className="mx-auto w-full max-w-3xl px-5 py-6 md:py-10">
               {showIngredients ? (
