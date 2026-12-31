@@ -1,20 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/lib/auth";
 import { cookNoteKeys } from "@/lib/cook-notes";
+import {
+  isStoredRecipePhoto,
+  PHOTO_BUCKET,
+  removePhoto,
+  SIGNED_URL_SECONDS,
+  uploadPhoto,
+} from "@/lib/photos";
 import { recipeKeys } from "@/lib/recipes";
 import { supabase } from "@/lib/supabase/client";
-
-const BUCKET = "cook-photos";
-
-/** Photos larger than this on their longest side are scaled down before upload. */
-const MAX_PHOTO_SIDE = 2560;
-/** JPEG quality for scaled-down photos. 0.9 is visually indistinguishable from the original. */
-const JPEG_QUALITY = 0.9;
-/** How long a photo link stays valid. Cooks are re-fetched (with new links) well before then. */
-const SIGNED_URL_SECONDS = 60 * 60;
-
-/** Image types the bucket accepts; anything else (e.g. HEIC) is converted to JPEG. */
-const UPLOADABLE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 /** A photo and caption from one cook of a recipe, as the journal shows it. */
 export type Capture = {
@@ -56,10 +51,12 @@ async function fetchCooks(): Promise<Capture[]> {
   if (error) throw error;
   if (data.length === 0) return [];
 
-  const { data: signed, error: signError } = await supabase.storage.from(BUCKET).createSignedUrls(
-    data.map((row) => row.photo_path),
-    SIGNED_URL_SECONDS,
-  );
+  const { data: signed, error: signError } = await supabase.storage
+    .from(PHOTO_BUCKET)
+    .createSignedUrls(
+      data.map((row) => row.photo_path),
+      SIGNED_URL_SECONDS,
+    );
   if (signError) throw signError;
   const urlByPath = new Map(signed.map((s) => [s.path, s.signedUrl]));
 
@@ -94,60 +91,6 @@ export function useCooks() {
   });
 }
 
-function loadImage(file: File): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      URL.revokeObjectURL(url);
-      resolve(img);
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(
-        new Error("This photo couldn't be opened. Try a JPEG or PNG (HEIC works best in Safari)."),
-      );
-    };
-    img.src = url;
-  });
-}
-
-/**
- * Gets a photo ready to upload. Photos within MAX_PHOTO_SIDE in a format the
- * bucket accepts go up untouched; larger ones, or other formats like HEIC,
- * are redrawn as JPEG with the longest side at most MAX_PHOTO_SIDE.
- */
-export async function preparePhoto(file: File): Promise<Blob> {
-  const img = await loadImage(file);
-  const longest = Math.max(img.naturalWidth, img.naturalHeight);
-
-  if (longest <= MAX_PHOTO_SIDE && UPLOADABLE_TYPES.has(file.type)) return file;
-
-  const scale = Math.min(1, MAX_PHOTO_SIDE / longest);
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(img.naturalWidth * scale);
-  canvas.height = Math.round(img.naturalHeight * scale);
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Your browser couldn't process this photo.");
-  ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-
-  return new Promise((resolve, reject) =>
-    canvas.toBlob(
-      (blob) =>
-        blob ? resolve(blob) : reject(new Error("Your browser couldn't process this photo.")),
-      "image/jpeg",
-      JPEG_QUALITY,
-    ),
-  );
-}
-
-const EXTENSIONS: Record<string, string> = {
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "image/webp": "webp",
-};
-
 /** "2026-12-19" → "19-12-2026". Rearranges the text, so no time-zone shifts. */
 export function formatCookDate(isoDate: string) {
   const [year, month, day] = isoDate.split("-");
@@ -173,13 +116,7 @@ export function useLogCook() {
     mutationFn: async ({ recipeId, photo, date, caption }: NewCook) => {
       if (!user) throw new Error("Sign in to log a cook.");
 
-      const blob = await preparePhoto(photo);
-      const path = `${user.id}/${crypto.randomUUID()}.${EXTENSIONS[blob.type] ?? "jpg"}`;
-
-      const { error: uploadError } = await supabase.storage
-        .from(BUCKET)
-        .upload(path, blob, { contentType: blob.type, cacheControl: "31536000" });
-      if (uploadError) throw uploadError;
+      const path = await uploadPhoto(photo, user.id);
 
       const { error: insertError } = await supabase.from("cooks").insert({
         recipe_id: recipeId,
@@ -189,7 +126,7 @@ export function useLogCook() {
       });
       if (insertError) {
         // Don't leave an orphaned photo behind.
-        await supabase.storage.from(BUCKET).remove([path]);
+        await removePhoto(path);
         throw insertError;
       }
     },
@@ -209,7 +146,7 @@ export function useDeleteCook() {
       const { error } = await supabase.from("cooks").delete().eq("id", cook.id);
       if (error) throw error;
       // The cook is gone either way; a leftover file is harmless, so don't fail on it.
-      await supabase.storage.from(BUCKET).remove([cook.photoPath]);
+      await removePhoto(cook.photoPath);
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: cookKeys.root });
@@ -235,15 +172,24 @@ export function useSetFeaturedCooks() {
 
 /**
  * Deletes a recipe. The database removes its ingredients, steps and cook notes
- * with it. Its cooks and their photos stay in the journal.
+ * with it, and its own uploaded photo goes too. Its cooks and their photos stay
+ * in the journal.
  */
 export function useDeleteRecipe() {
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: async (recipeId: string) => {
-      const { error } = await supabase.from("recipes").delete().eq("id", recipeId);
+      const { data, error } = await supabase
+        .from("recipes")
+        .delete()
+        .eq("id", recipeId)
+        .select("image_path")
+        .returns<{ image_path: string | null }[]>();
       if (error) throw error;
+      // The recipe is gone either way; a leftover file is harmless, so don't fail on it.
+      const imagePath = data[0]?.image_path;
+      if (isStoredRecipePhoto(imagePath)) await removePhoto(imagePath);
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: recipeKeys.root });

@@ -16,7 +16,7 @@ import { CookingView } from "@/components/cooking-view";
 import { DeleteRecipeButton } from "@/components/delete-recipe-button";
 import { IngredientChecklist } from "@/components/ingredient-checklist";
 import { LogCookDialog } from "@/components/log-cook-dialog";
-import { RecipeImage } from "@/components/recipe-image";
+import { RecipePhoto } from "@/components/recipe-photo";
 import { ShareRecipeMenu } from "@/components/share-recipe-menu";
 import { useCookingSession } from "@/hooks/use-cooking-session";
 import {
@@ -294,9 +294,7 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
               <RecipeHeading recipe={recipe} />
             </div>
 
-            <div className="aspect-4/3 md:aspect-16/10 lg:aspect-4/5 rounded-2xl lg:rounded-3xl overflow-hidden ring-1 ring-line bg-muted">
-              <RecipeImage src={recipe.image} alt={recipe.title} loading="eager" />
-            </div>
+            <RecipePhoto recipe={recipe} />
 
             {/* Quick actions stay by the photo, before the cooking starts. */}
             <div className="flex gap-3">

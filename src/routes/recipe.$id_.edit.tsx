@@ -56,6 +56,7 @@ function EditRecipePage() {
 
 function EditRecipeForm({ recipe }: { recipe: Recipe }) {
   const [subtitle, setSubtitle] = useState(recipe.subtitle);
+  const [note, setNote] = useState(recipe.note);
   const [ingredientRows, setIngredientRows] = useState(() => toIngredientRows(recipe.ingredients));
   const [stepRows, setStepRows] = useState(() =>
     recipe.steps.length > 0 ? toStepRows(recipe.steps) : [createEmptyStep()],
@@ -81,7 +82,7 @@ function EditRecipeForm({ recipe }: { recipe: Recipe }) {
     }
     setProblem(null);
     updateRecipe.mutate(
-      { id: recipe.id, subtitle, ...content },
+      { id: recipe.id, subtitle, note, ...content },
       {
         onSuccess: () =>
           void navigate({ to: "/recipe/$id", params: { id: recipe.id }, ignoreBlocker: true }),
@@ -162,6 +163,24 @@ function EditRecipeForm({ recipe }: { recipe: Recipe }) {
             setIsChanged(true);
           }}
         />
+
+        <div className={EDITOR_CARD}>
+          <label
+            htmlFor="recipe-note"
+            className="font-display text-lg md:text-2xl block mb-2 md:mb-4"
+          >
+            Notes
+          </label>
+          <Textarea
+            id="recipe-note"
+            value={note}
+            onChange={(event) => {
+              setNote(event.target.value);
+              setIsChanged(true);
+            }}
+            className="min-h-24 md:min-h-28 field-sizing-content"
+          />
+        </div>
 
         {message && (
           <p className="text-sm text-red-700 dark:text-red-400" role="alert">

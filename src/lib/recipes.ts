@@ -1,5 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/lib/auth";
+import {
+  getRecipePhotoLinks,
+  isStoredRecipePhoto,
+  recipePhotoFolder,
+  removePhoto,
+  SIGNED_URL_SECONDS,
+  uploadPhoto,
+} from "@/lib/photos";
 import { supabase } from "@/lib/supabase/client";
 import { toRecipeCategory, type RecipeCategory } from "@/lib/categories";
 import { capitalizeFirst } from "@/lib/utils";
@@ -60,14 +68,20 @@ type RecipeRow = {
   is_favourite: boolean;
 };
 
-function toSummary(row: RecipeRow, ingredientNames: string[]): RecipeSummary {
+function toSummary(
+  row: RecipeRow,
+  ingredientNames: string[],
+  photoLinks: Map<string, string>,
+): RecipeSummary {
   return {
     id: row.id,
     title: capitalizeFirst(row.title),
     subtitle: row.subtitle ?? "",
     source: capitalizeFirst(row.source ?? ""),
     sourceUrl: row.source_url || null,
-    image: row.image_path || null,
+    image: isStoredRecipePhoto(row.image_path)
+      ? (photoLinks.get(row.image_path) ?? null)
+      : row.image_path || null,
     time: row.time ?? "",
     baseServings: row.base_servings,
     category: toRecipeCategory(row.category),
@@ -87,10 +101,12 @@ async function fetchRecipes(): Promise<RecipeSummary[]> {
     .returns<(RecipeRow & { ingredients: { name: string }[] })[]>();
   if (error) throw error;
 
+  const photoLinks = await getRecipePhotoLinks(data.map((row) => row.image_path));
   return data.map((row) =>
     toSummary(
       row,
       row.ingredients.map((ingredient) => ingredient.name),
+      photoLinks,
     ),
   );
 }
@@ -124,6 +140,7 @@ async function fetchRecipe(id: string): Promise<Recipe | null> {
     ...toSummary(
       data,
       ingredients.map((ingredient) => ingredient.name),
+      await getRecipePhotoLinks([data.image_path]),
     ),
     ingredients,
     steps,
@@ -140,12 +157,16 @@ export const recipeKeys = {
   detail: (userId: string | undefined, id: string) => ["recipes", userId, "detail", id] as const,
 };
 
+/** Refetch often enough that links to uploaded photos never expire while in use. */
+const REFETCH_MS = (SIGNED_URL_SECONDS / 2) * 1000;
+
 export function useRecipes() {
   const { user } = useAuth();
   return useQuery({
     queryKey: recipeKeys.list(user?.id),
     queryFn: fetchRecipes,
     enabled: Boolean(user),
+    refetchInterval: REFETCH_MS,
   });
 }
 
@@ -155,10 +176,14 @@ export function useRecipe(id: string) {
     queryKey: recipeKeys.detail(user?.id, id),
     queryFn: () => fetchRecipe(id),
     enabled: Boolean(user),
+    refetchInterval: REFETCH_MS,
   });
 }
 
-/** Saves a recipe's edited description, ingredients and steps, all or nothing. */
+/**
+ * Saves an edited recipe. The description, ingredients and steps save all or
+ * nothing. The note saves just before them, so if they fail, saving again is safe.
+ */
 export function useUpdateRecipe() {
   const queryClient = useQueryClient();
 
@@ -166,9 +191,16 @@ export function useUpdateRecipe() {
     mutationFn: async (recipe: {
       id: string;
       subtitle: string;
+      note: string;
       ingredients: Ingredient[];
       steps: Step[];
     }) => {
+      const { error: noteError } = await supabase
+        .from("recipes")
+        .update({ note: recipe.note.trim() || null })
+        .eq("id", recipe.id);
+      if (noteError) throw noteError;
+
       const { error } = await supabase.rpc("update_recipe_content", {
         p_recipe_id: recipe.id,
         p_subtitle: recipe.subtitle,
@@ -178,6 +210,41 @@ export function useUpdateRecipe() {
       if (error) throw error;
     },
     // Wait for the refetch, so the recipe page opens with the saved version.
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: recipeKeys.root }),
+  });
+}
+
+/** Replaces a recipe's photo with an uploaded one, and removes the upload it replaces. */
+export function useUpdateRecipePhoto() {
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({ id, photo }: { id: string; photo: File }) => {
+      if (!user) throw new Error("Sign in to change the photo.");
+
+      const { data: previous, error: loadError } = await supabase
+        .from("recipes")
+        .select("image_path")
+        .eq("id", id)
+        .single<{ image_path: string | null }>();
+      if (loadError) throw loadError;
+
+      const path = await uploadPhoto(photo, recipePhotoFolder(user.id));
+      const { error } = await supabase
+        .from("recipes")
+        .update({ image_path: path })
+        .eq("id", id)
+        .select("id")
+        .single();
+      if (error) {
+        // Don't leave an orphaned photo behind.
+        await removePhoto(path);
+        throw error;
+      }
+      if (isStoredRecipePhoto(previous.image_path)) await removePhoto(previous.image_path);
+    },
+    // Wait for the refetch, so the button stays busy until the new photo is there.
     onSuccess: () => queryClient.invalidateQueries({ queryKey: recipeKeys.root }),
   });
 }
