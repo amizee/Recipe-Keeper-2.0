@@ -179,16 +179,191 @@ async function fetchRecipeHtml(url: string) {
 function parseRecipeFromHtml(html: string, sourceUrl: string): DraftResponse {
   const jsonLdResult = parseFromJsonLd(html);
   if (jsonLdResult) {
-    return normalizeDraft(jsonLdResult, sourceUrl, "json-ld");
+    return normalizeDraft(fillFromPage(jsonLdResult, html), sourceUrl, "json-ld");
   }
 
   const microdataResult = parseFromMicrodata(html);
   if (microdataResult) {
-    return normalizeDraft(microdataResult, sourceUrl, "microdata");
+    return normalizeDraft(fillFromPage(microdataResult, html), sourceUrl, "microdata");
   }
 
   const fallbackResult = parseFromMetaFallback(html);
-  return normalizeDraft(fallbackResult, sourceUrl, "html-fallback");
+  return normalizeDraft(fillFromPage(fallbackResult, html), sourceUrl, "html-fallback");
+}
+
+type ParsedRecipe = Omit<DraftResponse, "sourceUrl" | "extractionMethod">;
+
+/** Fills in whatever the recipe data leaves out from what the page itself shows. */
+function fillFromPage(draft: ParsedRecipe, html: string): ParsedRecipe {
+  const filled = {
+    ...draft,
+    title: draft.title || findPageTitle(html),
+    subtitle:
+      draft.subtitle ||
+      extractMetaContent(html, "name", "description") ||
+      extractMetaContent(html, "property", "og:description"),
+    imageUrl:
+      draft.imageUrl ||
+      extractMetaContent(html, "property", "og:image") ||
+      extractMetaContent(html, "name", "twitter:image"),
+  };
+  if (!filled.time || !filled.baseServings) {
+    const text = visibleText(html);
+    filled.time ||= findPageTime(text);
+    filled.baseServings ||= findPageServings(text);
+  }
+  return fillFromPageLists(filled, html);
+}
+
+/**
+ * The page's main heading, when it has just one; otherwise its title for sharing,
+ * which on some sites is a tagline rather than the recipe's name.
+ */
+function findPageTitle(html: string) {
+  const mainHeadings = html.match(/<h1\b/gi) ?? [];
+  return (
+    (mainHeadings.length === 1 && extractTagContent(html, "h1")) ||
+    stripSiteSuffix(extractMetaContent(html, "property", "og:title")) ||
+    stripSiteSuffix(extractTagContent(html, "title"))
+  );
+}
+
+/** The page's text with each block on its own line, without scripts and styles. */
+function visibleText(html: string) {
+  return html
+    .replace(/<(script|style|svg|head)\b[\s\S]*?<\/\1>|<!--[\s\S]*?-->/gi, "")
+    .replace(/\s+/g, " ")
+    .replace(
+      /<br\b[^>]*>|<\/?(?:p|div|li|ul|ol|h[1-6]|t[dhr]|d[ldt]|section|article)\b[^>]*>/gi,
+      "\n",
+    )
+    .split("\n")
+    .map((line) => normalizeFractionChars(sanitize(line)))
+    .filter(Boolean)
+    .join("\n");
+}
+
+/** "Total Time: 1 hr, 15 min" → "1h 15m", or prep + cook time when there's no total. */
+function findPageTime(text: string) {
+  const total = findLabelledMinutes(text, "total(?: time)?|ready in");
+  const minutes =
+    total ||
+    findLabelledMinutes(text, "prep(?:aration)?(?: time)?") +
+      findLabelledMinutes(text, "cook(?:ing)?(?: time)?");
+  return minutes ? formatMinutes(minutes) : "";
+}
+
+/** Minutes in the first duration right after one of these labels at the start of a line, or 0. */
+function findLabelledMinutes(text: string, labels: string) {
+  const amount = (units: string) =>
+    String.raw`(?:(\d+ \d+\/\d+|\d+\/\d+|\d+(?:\.\d+)?)\s*(?:${units})\b\.?)`;
+  const pattern = new RegExp(
+    String.raw`^(?:${labels})\s*:?\s*(?=\d)${amount("hours?|hrs?|h")}?[\s,]*(?:and\s+)?${amount("minutes?|mins?|m")}?`,
+    "gim",
+  );
+  for (const [, hours, minutes] of text.matchAll(pattern)) {
+    const total = Number(parseQuantity(hours ?? "0")) * 60 + Number(parseQuantity(minutes ?? "0"));
+    if (total > 0) return Math.round(total);
+  }
+  return 0;
+}
+
+/** The number in a line such as "Serves 4", "Yield: 12 cookies" or "6 servings", or "". */
+function findPageServings(text: string) {
+  const match =
+    text.match(/^(?:serves|servings)\s*:?\s*(\d+)\b(?!\s*(?:g|oz|ml|cups?)\b)/im) ??
+    text.match(/^(\d+)(?:\s*(?:-|–|to)\s*\d+)?\s+(?:servings?|people|portions)$/im) ??
+    text.match(/^(?:yields?|makes)\s*:?\s*([^\n]*\d[^\n]*)/im);
+  return match ? normalizeServings(match[1]) : "";
+}
+
+const INGREDIENTS_HEADING = /^ingredients(?: list)?$/i;
+const METHOD_HEADING =
+  /^(?:(?:(?:cooking|preparation|recipe) )?(?:instructions|directions|method|steps)|preparation)$/i;
+const NOTES_HEADING = /^(?:(?:recipe|chef'?s|cook'?s) )?notes?$/i;
+
+/**
+ * Fills in ingredients or steps the recipe data leaves out, from the lists the
+ * page shows under its "Ingredients" and "Directions" headings. Some sites
+ * (Joshua Weissman) only put the title, photo and times in their data.
+ */
+function fillFromPageLists(draft: ParsedRecipe, html: string): ParsedRecipe {
+  if (draft.ingredients.length > 0 && draft.steps.length > 0) return draft;
+
+  const body = html.replace(/<(script|style)\b[\s\S]*?<\/\1>|<!--[\s\S]*?-->/gi, "");
+  const filled = { ...draft };
+  const notes: string[] = [];
+  /** The list under a heading; items in a "Notes" part go to the recipe's note instead. */
+  const readList = (heading: RegExp) => {
+    const items = findListUnderHeading(body, heading);
+    notes.push(...items.filter((i) => NOTES_HEADING.test(i.section)).map((i) => i.text));
+    return items.filter((i) => !NOTES_HEADING.test(i.section));
+  };
+
+  if (draft.ingredients.length === 0) {
+    const items = readList(INGREDIENTS_HEADING);
+    filled.ingredients = parseIngredientStrings(
+      items.map((item) => item.text),
+      items.map((item) => item.section),
+    );
+  }
+  if (draft.steps.length === 0) {
+    filled.steps = readList(METHOD_HEADING).map(({ text, section }) => ({
+      content: text,
+      section: cleanStepSection(section, draft.title),
+    }));
+  }
+  if (!draft.note) {
+    filled.note = notes.length > 1 ? notes.map((note) => `- ${note}`).join("\n") : notes.join("");
+  }
+  return filled;
+}
+
+/** The list items under the first matching heading that has any, each with its subheading. */
+function findListUnderHeading(body: string, wanted: RegExp): { text: string; section: string }[] {
+  for (const match of body.matchAll(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi)) {
+    if (!wanted.test(cleanHeading(match[2]))) continue;
+
+    const items: { text: string; section: string }[] = [];
+    let section = "";
+    const content = contentAfterHeading(
+      body,
+      (match.index ?? 0) + match[0].length,
+      Number(match[1]),
+    );
+    for (const { groups } of content.matchAll(LIST_TOKEN_PATTERN)) {
+      const item = groups?.item ?? groups?.paragraphItem;
+      if (item === undefined) {
+        section = cleanHeading(groups?.heading ?? groups?.group ?? groups?.listTitle ?? "");
+      } else if (sanitize(item)) {
+        items.push({ text: sanitize(item), section });
+      }
+    }
+    if (items.length > 0) return items;
+  }
+  return [];
+}
+
+/**
+ * The HTML a heading covers: up to the next heading of its level or above, and
+ * no further than the end of the box it's in, so menus and comments further down
+ * aren't read. A heading alone in its own box covers what follows that box.
+ */
+function contentAfterHeading(body: string, start: number, level: number) {
+  const nextHeading = body.slice(start).search(new RegExp(`<h[1-${level}]\\b`, "i"));
+  const content = nextHeading === -1 ? body.slice(start) : body.slice(start, start + nextHeading);
+
+  let depth = 0;
+  for (const tag of content.matchAll(/<(\/?)(?:div|section|article|aside|main)\b[^>]*>/gi)) {
+    depth += tag[1] ? -1 : 1;
+    // Closing a box the heading is in: stop there once a list has been passed.
+    if (tag[1] && depth < 0) {
+      const covered = content.slice(0, tag.index);
+      if (/<li\b/i.test(covered)) return covered;
+      depth = 0;
+    }
+  }
+  return content;
 }
 
 function parseFromJsonLd(html: string) {
@@ -212,7 +387,7 @@ function parseFromJsonLd(html: string) {
   }
 
   const recipe = candidates[0];
-  const title = toSingleString(recipe.name);
+  const title = toSingleString(recipe.name) || findPageTitle(html);
   const { items: ingredientValues, sections: inlineSections } = splitInlineHeadings(
     toStringArray(recipe.recipeIngredient),
   );
@@ -342,10 +517,7 @@ function parseFromMicrodata(html: string) {
     return null;
   }
 
-  const title =
-    firstItemprop(html, "name") ||
-    stripSiteSuffix(extractMetaContent(html, "property", "og:title")) ||
-    stripSiteSuffix(extractTagContent(html, "title"));
+  const title = firstItemprop(html, "name") || findPageTitle(html);
 
   return {
     title,
@@ -362,7 +534,7 @@ function parseFromMicrodata(html: string) {
       itempropAttribute(html, "prepTime", "datetime|content"),
       itempropAttribute(html, "cookTime", "datetime|content"),
     ),
-    baseServings: firstItemprop(html, "recipeYield") || "4",
+    baseServings: extractServings(firstItemprop(html, "recipeYield")),
     category: firstItemprop(html, "recipeCategory"),
     note: "",
     ingredients: parseIngredientStrings(
@@ -457,8 +629,7 @@ function stripSiteSuffix(title: string) {
 
 function parseFromMetaFallback(html: string) {
   return {
-    title:
-      extractMetaContent(html, "property", "og:title") || extractTagContent(html, "title") || "",
+    title: findPageTitle(html),
     subtitle: extractMetaContent(html, "name", "description"),
     source:
       extractMetaContent(html, "property", "og:site_name") ||
@@ -466,7 +637,7 @@ function parseFromMetaFallback(html: string) {
       "Imported from URL",
     imageUrl: extractMetaContent(html, "property", "og:image"),
     time: "",
-    baseServings: "4",
+    baseServings: "",
     category: "",
     note: "",
     ingredients: [],
@@ -519,6 +690,7 @@ function normalizeDraft(
   if (!title) warnings.push("Title could not be detected.");
   if (ingredients.length === 0) warnings.push("No ingredients were detected.");
   if (steps.length === 0) warnings.push("No preparation steps were detected.");
+  if (!input.baseServings) warnings.push("Servings could not be detected, so 4 was used.");
 
   return {
     sourceUrl,
@@ -1115,14 +1287,10 @@ function extractImage(value: unknown): string {
   return "";
 }
 
+/** The servings in the recipe data, or "" when it doesn't give a number. */
 function extractServings(value: unknown): string {
-  if (typeof value === "number") {
-    return normalizeServings(String(value));
-  }
-
-  if (typeof value === "string") {
-    return normalizeServings(value);
-  }
+  if (typeof value === "number") return normalizeServings(String(value));
+  if (typeof value === "string") return /\d/.test(value) ? normalizeServings(value) : "";
 
   if (Array.isArray(value)) {
     for (const item of value) {
@@ -1131,7 +1299,7 @@ function extractServings(value: unknown): string {
     }
   }
 
-  return "4";
+  return "";
 }
 
 /**
