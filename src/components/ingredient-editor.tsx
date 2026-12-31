@@ -23,7 +23,7 @@ export function IngredientEditor({
         <div className="flex items-center gap-1">
           {handle}
           {/* One line of name, qty, unit and actions. */}
-          <div className="grid flex-1 min-w-0 grid-cols-[minmax(0,1fr)_2.75rem_3.25rem_auto] sm:grid-cols-12 gap-1 sm:gap-2 items-center">
+          <div className="grid flex-1 min-w-0 grid-cols-[minmax(0,1fr)_3.5rem_3.25rem_auto] sm:grid-cols-12 gap-1 sm:gap-2 items-center">
             <Input
               className="sm:col-span-5 max-sm:h-8 max-sm:px-2"
               placeholder="Name"
@@ -33,7 +33,6 @@ export function IngredientEditor({
             <Input
               className="sm:col-span-2 max-sm:h-8 max-sm:px-2"
               placeholder="Qty"
-              inputMode="decimal"
               value={row.qty}
               onChange={(event) => onChange({ ...row, qty: event.target.value })}
             />
