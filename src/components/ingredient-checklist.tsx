@@ -1,4 +1,5 @@
 import { Check } from "lucide-react";
+import { formatQuantity } from "@/lib/quantity";
 import type { Ingredient } from "@/lib/recipes";
 
 /** The ingredients with scaled amounts, ticked off by tapping. */
@@ -55,7 +56,7 @@ export function IngredientChecklist({
               <span
                 className={`font-mono text-xs whitespace-nowrap transition ${isChecked ? "line-through text-muted-foreground/60" : "text-muted-foreground"}`}
               >
-                {+(ing.qty * scale).toFixed(2)} {ing.unit}
+                {formatQuantity(ing.qty, ing.unit, scale)} {ing.unit}
               </span>
             </button>
           </li>

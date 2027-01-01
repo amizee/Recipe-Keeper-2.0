@@ -1,37 +1,20 @@
 // src/routes/import.tsx
-import { useMemo, useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowLeft, Loader2, WandSparkles } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
-import { IngredientEditor } from "@/components/ingredient-editor";
-import { EDITOR_CARD } from "@/components/sectioned-list-editor";
-import { StepsEditor } from "@/components/steps-editor";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
-import { RECIPE_CATEGORIES, type RecipeCategory } from "@/lib/categories";
+import { ImportMethods, type ImportMethod } from "@/components/import-methods";
+import { RecipeDraftForm } from "@/components/recipe-draft-form";
+import { UnsavedChangesDialog } from "@/components/unsaved-changes-dialog";
 import { recipeKeys } from "@/lib/recipes";
 import { supabase } from "@/lib/supabase/client";
 import {
   checkRecipeContent,
-  createEmptyIngredient,
-  createEmptyStep,
-  describeInvokeError,
+  createBlankDraft,
   draftToInsertPayload,
-  EMPTY_IMPORT_DRAFT,
-  normalizeDraft,
   slugifyRecipeId,
   type ImportDraft,
-  type IngredientRow,
-  type StepRow,
 } from "@/lib/recipe-import";
 
 export const Route = createFileRoute("/import")({
@@ -40,90 +23,62 @@ export const Route = createFileRoute("/import")({
       { title: "Heirloom" },
       {
         name: "description",
-        content: "Paste a recipe URL, review parsed fields, and save it to your kitchen.",
+        content:
+          "Add a recipe from a link, text or a PDF, or type it in, and save it to your kitchen.",
       },
     ],
   }),
   component: ImportPage,
 });
 
+/** What happened last, shown on the tab it happened on. */
+type Message = { method: ImportMethod } & ({ error: string } | { savedRecipeId: string });
+
 function ImportPage() {
-  const [url, setUrl] = useState("");
-  const [isImporting, setIsImporting] = useState(false);
+  const [method, setMethod] = useState<ImportMethod>("link");
+  // One for each tab, so switching between them never loses anything.
+  const [drafts, setDrafts] = useState<Record<ImportMethod, ImportDraft | null>>(() => ({
+    link: null,
+    text: null,
+    pdf: null,
+    manual: createBlankDraft(),
+  }));
+  const [isManualEdited, setIsManualEdited] = useState(false);
+  const [isTextPending, setIsTextPending] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [savedRecipeId, setSavedRecipeId] = useState<string | null>(null);
+  const [message, setMessage] = useState<Message | null>(null);
   const queryClient = useQueryClient();
-  const [draft, setDraft] = useState<ImportDraft | null>(null);
 
-  const warnings = useMemo(() => draft?.warnings ?? [], [draft]);
+  const draft = drafts[method];
+  const shownMessage = message?.method === method ? message : null;
+  const hasUnsaved = Boolean(
+    drafts.link || drafts.text || drafts.pdf || isManualEdited || isTextPending,
+  );
 
-  const importFromUrl = async () => {
-    setError(null);
-    setSavedRecipeId(null);
+  const setDraft = (target: ImportMethod, value: ImportDraft | null) =>
+    setDrafts((current) => ({ ...current, [target]: value }));
 
-    let parsedUrl: URL;
-    try {
-      parsedUrl = new URL(url.trim());
-      if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
-        throw new Error("Only http and https URLs are supported.");
-      }
-    } catch {
-      setError("Enter a valid recipe URL (for example: https://example.com/recipe).");
-      return;
-    }
-
-    setIsImporting(true);
-    try {
-      const { data, error: invokeError } = await supabase.functions.invoke("import-recipe-url", {
-        body: { url: parsedUrl.toString() },
-      });
-
-      if (invokeError) {
-        throw new Error(await describeInvokeError(invokeError));
-      }
-
-      const normalized = normalizeDraft({
-        ...(data ?? {}),
-        sourceUrl: parsedUrl.toString(),
-      });
-
-      if (!normalized.title) {
-        normalized.warnings = [
-          ...normalized.warnings,
-          "Could not confidently detect the recipe title. Please fill it manually.",
-        ];
-      }
-
-      if (normalized.ingredients.length === 0) {
-        normalized.ingredients = [createEmptyIngredient()];
-      }
-      if (normalized.steps.length === 0) {
-        normalized.steps = [createEmptyStep()];
-      }
-
-      setDraft(normalized);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Import failed.");
-    } finally {
-      setIsImporting(false);
-    }
+  const updateDraft = (update: (draft: ImportDraft) => ImportDraft) => {
+    if (method === "manual") setIsManualEdited(true);
+    setDrafts((current) => {
+      const existing = current[method];
+      return existing ? { ...current, [method]: update(existing) } : current;
+    });
   };
 
   const saveRecipe = async () => {
     if (!draft) return;
-
-    setError(null);
-    setSavedRecipeId(null);
+    const fail = (error: string) => setMessage({ method, error });
+    setMessage(null);
 
     if (!draft.title.trim()) {
-      setError("Recipe title is required.");
+      fail("Recipe title is required.");
       return;
     }
 
     const content = checkRecipeContent(draft.ingredients, draft.steps);
     if ("error" in content) {
-      setError(content.error);
+      fail(content.error);
       return;
     }
 
@@ -141,14 +96,23 @@ function ImportPage() {
         throw new Error("You must be signed in to save imported recipes.");
       }
 
-      const recipeId = await createAvailableRecipeId(slugifyRecipeId(draft.title));
+      const insertRecipe = (id: string) =>
+        supabase.from("recipes").insert({
+          id,
+          user_id: user.id,
+          ...draftToInsertPayload(draft),
+          cooked_times: 0,
+        });
 
-      const { error: recipeInsertError } = await supabase.from("recipes").insert({
-        id: recipeId,
-        user_id: user.id,
-        ...draftToInsertPayload(draft),
-        cooked_times: 0,
-      });
+      const baseId = slugifyRecipeId(draft.title);
+      let recipeId = await createAvailableRecipeId(baseId);
+      let { error: recipeInsertError } = await insertRecipe(recipeId);
+      if (recipeInsertError?.code === UNIQUE_VIOLATION) {
+        // Ids are shared by all users, but only your own can be looked up. Someone
+        // else has this one, so add something they're very unlikely to have.
+        recipeId = `${baseId}-${Math.random().toString(36).slice(2, 10)}`;
+        ({ error: recipeInsertError } = await insertRecipe(recipeId));
+      }
 
       if (recipeInsertError) {
         throw recipeInsertError;
@@ -181,32 +145,25 @@ function ImportPage() {
       }
 
       await queryClient.invalidateQueries({ queryKey: recipeKeys.root });
-      setSavedRecipeId(recipeId);
-      setDraft({ ...EMPTY_IMPORT_DRAFT, sourceUrl: draft.sourceUrl });
+      setMessage({ method, savedRecipeId: recipeId });
+      setDraft(method, method === "manual" ? createBlankDraft() : null);
+      if (method === "manual") setIsManualEdited(false);
+      // The form is long, so the message above it may be out of view.
+      window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Save failed.";
-      setError(`Save failed: ${message}`);
+      console.error("Couldn't save the recipe", err);
+      fail(describeSaveError(err));
     } finally {
       setIsSaving(false);
     }
   };
 
-  const updateDraftField = <K extends keyof ImportDraft>(key: K, value: ImportDraft[K]) => {
-    setDraft((current) => (current ? { ...current, [key]: value } : current));
-  };
-
-  const updateIngredients = (update: (rows: IngredientRow[]) => IngredientRow[]) => {
-    setDraft((current) =>
-      current ? { ...current, ingredients: update(current.ingredients) } : current,
-    );
-  };
-
-  const updateSteps = (update: (rows: StepRow[]) => StepRow[]) => {
-    setDraft((current) => (current ? { ...current, steps: update(current.steps) } : current));
-  };
-
   return (
     <AppShell>
+      <UnsavedChangesDialog
+        hasChanges={hasUnsaved}
+        description="The recipe you're adding hasn't been saved and will be lost."
+      />
       <div className="mx-auto w-full max-w-7xl px-4 pt-3 pb-10 md:px-5 md:pt-4 md:pb-16 lg:px-10 lg:pt-8">
         <Link
           to="/"
@@ -217,51 +174,38 @@ function ImportPage() {
 
         <header className="mb-4 md:mb-8">
           <h1 className="font-display text-2xl md:text-4xl lg:text-6xl font-medium tracking-tight">
-            Import from URL
+            Import recipe
           </h1>
         </header>
 
-        <section className="rounded-2xl bg-card ring-1 ring-line p-4 md:p-5 lg:p-7 mb-5 md:mb-8">
-          <label className="text-[11px] md:text-xs uppercase tracking-wider text-muted-foreground block mb-1.5 md:mb-2">
-            Recipe URL
-          </label>
-          <div className="flex flex-col md:flex-row gap-2 md:gap-3">
-            <Input
-              value={url}
-              onChange={(event) => setUrl(event.target.value)}
-              placeholder="https://example.com/my-recipe"
-              className="h-10 md:h-11"
-            />
-            <Button
-              onClick={importFromUrl}
-              disabled={isImporting}
-              className="h-10 md:h-11 md:px-6 bg-ink text-bone hover:bg-ink/90"
-            >
-              {isImporting ? (
-                <>
-                  <Loader2 className="animate-spin" /> Parsing
-                </>
-              ) : (
-                <>
-                  <WandSparkles /> Import
-                </>
-              )}
-            </Button>
-          </div>
-        </section>
+        <ImportMethods
+          method={method}
+          onMethodChange={setMethod}
+          onStart={() => setMessage(null)}
+          onImported={(from, imported) => setDraft(from, imported)}
+          onDiscard={(from) => setDraft(from, null)}
+          onError={(from, error) => setMessage({ method: from, error })}
+          onTextPendingChange={setIsTextPending}
+        />
 
-        {error && (
-          <p className="mb-6 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700">
-            {error}
+        {shownMessage && "error" in shownMessage && (
+          <p
+            role="alert"
+            className="mb-6 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700"
+          >
+            {shownMessage.error}
           </p>
         )}
 
-        {savedRecipeId && (
-          <p className="mb-6 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+        {shownMessage && "savedRecipeId" in shownMessage && (
+          <p
+            role="status"
+            className="mb-6 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-700"
+          >
             Recipe saved.{" "}
             <Link
               to="/recipe/$id"
-              params={{ id: savedRecipeId }}
+              params={{ id: shownMessage.savedRecipeId }}
               className="font-medium underline underline-offset-4"
             >
               View it
@@ -270,119 +214,28 @@ function ImportPage() {
         )}
 
         {draft && (
-          <section className="space-y-4 md:space-y-6">
-            {warnings.length > 0 && (
-              <div className="rounded-2xl bg-amber-50 ring-1 ring-amber-200 p-4">
-                <p className="text-xs uppercase tracking-wider text-amber-700 mb-2">
-                  Parser warnings
-                </p>
-                <ul className="space-y-1 text-sm text-amber-900">
-                  {warnings.map((warning, index) => (
-                    <li key={`${warning}-${index}`}>• {warning}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            <div className={`${EDITOR_CARD} space-y-4 md:space-y-5`}>
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 md:gap-4">
-                <Field label="Title" required>
-                  <Input
-                    value={draft.title}
-                    onChange={(event) => updateDraftField("title", event.target.value)}
-                  />
-                </Field>
-                <Field label="Source">
-                  <Input
-                    value={draft.source}
-                    onChange={(event) => updateDraftField("source", event.target.value)}
-                  />
-                </Field>
-              </div>
-
-              <Field label="Subtitle">
-                <Textarea
-                  value={draft.subtitle}
-                  onChange={(event) => updateDraftField("subtitle", event.target.value)}
-                  className="min-h-16 md:min-h-18 field-sizing-content"
-                />
-              </Field>
-
-              <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 md:gap-4">
-                <Field label="Time">
-                  <Input
-                    value={draft.time}
-                    onChange={(event) => updateDraftField("time", event.target.value)}
-                    placeholder="45 min"
-                  />
-                </Field>
-                <Field label="Base servings" required>
-                  <Input
-                    value={draft.baseServings}
-                    onChange={(event) => updateDraftField("baseServings", event.target.value)}
-                    inputMode="numeric"
-                  />
-                </Field>
-                <Field label="Category" className="col-span-2 lg:col-span-1">
-                  <Select
-                    value={draft.category}
-                    onValueChange={(value) => updateDraftField("category", value as RecipeCategory)}
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {RECIPE_CATEGORIES.map((category) => (
-                        <SelectItem key={category} value={category}>
-                          {category}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </Field>
-              </div>
-
-              <Field label="Image URL">
-                <Input
-                  value={draft.imageUrl}
-                  onChange={(event) => updateDraftField("imageUrl", event.target.value)}
-                  placeholder="https://..."
-                />
-              </Field>
-
-              <Field label="Note">
-                <Textarea
-                  value={draft.note}
-                  onChange={(event) => updateDraftField("note", event.target.value)}
-                  className="field-sizing-content"
-                />
-              </Field>
-            </div>
-
-            <IngredientEditor rows={draft.ingredients} onUpdate={updateIngredients} />
-
-            <StepsEditor rows={draft.steps} onUpdate={updateSteps} />
-
-            <div className="flex justify-end">
-              <Button
-                onClick={saveRecipe}
-                disabled={isSaving}
-                className="max-sm:w-full h-11 px-7 bg-ink text-bone hover:bg-ink/90"
-              >
-                {isSaving ? (
-                  <>
-                    <Loader2 className="animate-spin" /> Saving
-                  </>
-                ) : (
-                  "Save recipe"
-                )}
-              </Button>
-            </div>
-          </section>
+          <RecipeDraftForm
+            draft={draft}
+            onUpdate={updateDraft}
+            onSave={() => void saveRecipe()}
+            isSaving={isSaving}
+          />
         )}
       </div>
     </AppShell>
   );
+}
+
+/** Postgres's code for a value that has to be unique but is already taken. */
+const UNIQUE_VIOLATION = "23505";
+
+/** Supabase's database errors are plain objects with a message, not instances of Error. */
+function describeSaveError(error: unknown) {
+  const reason =
+    typeof error === "object" && error !== null && "message" in error ? error.message : null;
+  return typeof reason === "string" && reason
+    ? `Save failed: ${reason}`
+    : "Save failed. Please try again.";
 }
 
 async function createAvailableRecipeId(baseId: string) {
@@ -403,26 +256,4 @@ async function createAvailableRecipeId(baseId: string) {
   }
 
   return `${baseId}-${index}`;
-}
-
-function Field({
-  label,
-  required,
-  className,
-  children,
-}: {
-  label: string;
-  required?: boolean;
-  className?: string;
-  children: ReactNode;
-}) {
-  return (
-    <label className={`block min-w-0 ${className ?? ""}`}>
-      <span className="text-[11px] md:text-xs uppercase tracking-wider text-muted-foreground block mb-1.5 md:mb-2">
-        {label}
-        {required ? " *" : ""}
-      </span>
-      {children}
-    </label>
-  );
 }

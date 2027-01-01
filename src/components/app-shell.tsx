@@ -19,13 +19,24 @@ const navItems: NavItem[] = [
   { to: "/journal", label: "Journal", icon: Images },
 ];
 
-export function AppShell({ children }: { children: ReactNode }) {
+export function AppShell({
+  children,
+  hasPageBar = false,
+}: {
+  children: ReactNode;
+  /** The page has its own bar right under the top bar, which draws the background and line for both. */
+  hasPageBar?: boolean;
+}) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
 
   return (
     <div className="min-h-screen bg-background text-foreground">
       {/* Desktop top bar */}
-      <header className="hidden lg:flex sticky top-0 z-40 bg-background/80 backdrop-blur-md border-b border-line">
+      <header
+        className={`hidden lg:flex sticky top-0 z-40 border-b ${
+          hasPageBar ? "border-transparent" : "bg-background/80 backdrop-blur-md border-line"
+        }`}
+      >
         <div className="mx-auto w-full max-w-7xl px-10 h-16 flex items-center justify-between">
           <Link to="/" className="flex items-center gap-2.5">
             <Wordmark className="text-[1.75rem]" />

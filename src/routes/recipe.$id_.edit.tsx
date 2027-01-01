@@ -1,22 +1,13 @@
 import { useState } from "react";
-import { createFileRoute, Link, useBlocker, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { IngredientEditor } from "@/components/ingredient-editor";
 import { EDITOR_CARD } from "@/components/sectioned-list-editor";
 import { StepsEditor } from "@/components/steps-editor";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { UnsavedChangesDialog } from "@/components/unsaved-changes-dialog";
 import {
   checkRecipeContent,
   createEmptyStep,
@@ -56,6 +47,7 @@ function EditRecipePage() {
 
 function EditRecipeForm({ recipe }: { recipe: Recipe }) {
   const [subtitle, setSubtitle] = useState(recipe.subtitle);
+  const [note, setNote] = useState(recipe.note);
   const [ingredientRows, setIngredientRows] = useState(() => toIngredientRows(recipe.ingredients));
   const [stepRows, setStepRows] = useState(() =>
     recipe.steps.length > 0 ? toStepRows(recipe.steps) : [createEmptyStep()],
@@ -65,14 +57,6 @@ function EditRecipeForm({ recipe }: { recipe: Recipe }) {
   const updateRecipe = useUpdateRecipe();
   const navigate = useNavigate();
 
-  // In-app navigation asks with the dialog below; closing or reloading the tab
-  // can only use the browser's own prompt.
-  const blocker = useBlocker({
-    shouldBlockFn: () => isChanged,
-    enableBeforeUnload: () => isChanged,
-    withResolver: true,
-  });
-
   const save = () => {
     const content = checkRecipeContent(ingredientRows, stepRows);
     if ("error" in content) {
@@ -81,7 +65,7 @@ function EditRecipeForm({ recipe }: { recipe: Recipe }) {
     }
     setProblem(null);
     updateRecipe.mutate(
-      { id: recipe.id, subtitle, ...content },
+      { id: recipe.id, subtitle, note, ...content },
       {
         onSuccess: () =>
           void navigate({ to: "/recipe/$id", params: { id: recipe.id }, ignoreBlocker: true }),
@@ -94,30 +78,10 @@ function EditRecipeForm({ recipe }: { recipe: Recipe }) {
 
   return (
     <>
-      <AlertDialog
-        open={blocker.status === "blocked"}
-        onOpenChange={(open) => {
-          if (!open) blocker.reset?.();
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Leave without saving?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Your changes to {recipe.title} haven't been saved and will be lost.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Keep editing</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => blocker.proceed?.()}
-              className="bg-accent text-accent-foreground hover:bg-accent/90"
-            >
-              Leave
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <UnsavedChangesDialog
+        hasChanges={isChanged}
+        description={`Your changes to ${recipe.title} haven't been saved and will be lost.`}
+      />
       <Link
         to="/recipe/$id"
         params={{ id: recipe.id }}
@@ -162,6 +126,24 @@ function EditRecipeForm({ recipe }: { recipe: Recipe }) {
             setIsChanged(true);
           }}
         />
+
+        <div className={EDITOR_CARD}>
+          <label
+            htmlFor="recipe-note"
+            className="font-display text-lg md:text-2xl block mb-2 md:mb-4"
+          >
+            Notes
+          </label>
+          <Textarea
+            id="recipe-note"
+            value={note}
+            onChange={(event) => {
+              setNote(event.target.value);
+              setIsChanged(true);
+            }}
+            className="min-h-24 md:min-h-28 field-sizing-content"
+          />
+        </div>
 
         {message && (
           <p className="text-sm text-red-700 dark:text-red-400" role="alert">

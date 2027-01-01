@@ -1,5 +1,6 @@
 import { FunctionsFetchError, FunctionsHttpError } from "@supabase/supabase-js";
 import { toRecipeCategory, type RecipeCategory } from "@/lib/categories";
+import { parseQuantity, toEditableQuantity } from "@/lib/quantity";
 import type { Ingredient, Step } from "@/lib/recipes";
 import { capitalizeFirst, capitalizeWords } from "@/lib/utils";
 
@@ -36,7 +37,14 @@ const nextRowId = () => `row-${++lastRowId}`;
 
 export type ImportDraft = {
   sourceUrl: string;
-  extractionMethod: "json-ld" | "microdata" | "html-fallback" | "unknown";
+  extractionMethod:
+    | "json-ld"
+    | "microdata"
+    | "html-fallback"
+    | "text"
+    | "pdf"
+    | "manual"
+    | "unknown";
   warnings: string[];
   title: string;
   subtitle: string;
@@ -50,22 +58,6 @@ export type ImportDraft = {
   steps: StepRow[];
 };
 
-export const EMPTY_IMPORT_DRAFT: ImportDraft = {
-  sourceUrl: "",
-  extractionMethod: "unknown",
-  warnings: [],
-  title: "",
-  subtitle: "",
-  source: "Imported from URL",
-  imageUrl: "",
-  time: "",
-  baseServings: "4",
-  category: "Other",
-  note: "",
-  ingredients: [],
-  steps: [],
-};
-
 export function createEmptyIngredient(): IngredientItemRow {
   return { kind: "ingredient", id: nextRowId(), name: "", qty: "", unit: "" };
 }
@@ -76,6 +68,20 @@ export function createEmptyStep(): StepItemRow {
 
 export function createEmptyHeading(): HeadingRow {
   return { kind: "heading", id: nextRowId(), text: "" };
+}
+
+/** A recipe to fill in by hand. */
+export function createBlankDraft(): ImportDraft {
+  return withEmptyRows(normalizeDraft({ sourceUrl: "", extractionMethod: "manual", source: "" }));
+}
+
+/** Gives a draft without ingredients or steps one empty row of each, ready to type in. */
+export function withEmptyRows(draft: ImportDraft): ImportDraft {
+  return {
+    ...draft,
+    ingredients: draft.ingredients.length > 0 ? draft.ingredients : [createEmptyIngredient()],
+    steps: draft.steps.length > 0 ? draft.steps : [createEmptyStep()],
+  };
 }
 
 /** Lists the items, adding a heading row wherever the section changes. */
@@ -101,7 +107,7 @@ export function toIngredientRows(items: ImportedIngredient[]): IngredientRow[] {
           kind: "ingredient" as const,
           id: nextRowId(),
           name: capitalizeFirst(name ?? ""),
-          qty: (qty ?? "").toString().trim(),
+          qty: toEditableQuantity(qty ?? "", unit ?? ""),
           unit: (unit ?? "").trim(),
         },
         section,
@@ -161,13 +167,15 @@ export function checkRecipeContent(
 ): { ingredients: Ingredient[]; steps: Step[] } | { error: string } {
   const ingredients = rowsToIngredients(rows).map(({ qtyRaw, ...ingredient }) => ({
     ...ingredient,
-    qty: Number.parseFloat(qtyRaw),
+    qty: parseQuantity(qtyRaw),
   }));
   if (ingredients.length === 0) return { error: "Add at least one ingredient before saving." };
 
   const invalidQty = ingredients.find((ingredient) => !Number.isFinite(ingredient.qty));
   if (invalidQty) {
-    return { error: `Ingredient '${invalidQty.name}' must have a numeric quantity.` };
+    return {
+      error: `Ingredient '${invalidQty.name}' needs a quantity such as 2, 1.5, 1/3 or 1 1/2.`,
+    };
   }
 
   const steps = rowsToSteps(stepRows);

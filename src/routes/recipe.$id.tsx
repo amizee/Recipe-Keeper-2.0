@@ -16,7 +16,7 @@ import { CookingView } from "@/components/cooking-view";
 import { DeleteRecipeButton } from "@/components/delete-recipe-button";
 import { IngredientChecklist } from "@/components/ingredient-checklist";
 import { LogCookDialog } from "@/components/log-cook-dialog";
-import { RecipeImage } from "@/components/recipe-image";
+import { RecipePhoto } from "@/components/recipe-photo";
 import { ShareRecipeMenu } from "@/components/share-recipe-menu";
 import { useCookingSession } from "@/hooks/use-cooking-session";
 import {
@@ -259,12 +259,16 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
   const notesError = notesLoadError ?? addNoteMutation.error ?? deleteNoteMutation.error;
 
   return (
-    <AppShell>
-      <div className="mx-auto w-full max-w-7xl px-4 pt-3 md:px-5 md:pt-4 lg:px-10 lg:pt-8">
-        <div className="flex items-center justify-between gap-4 mb-4 md:mb-6">
+    <AppShell hasPageBar>
+      {/* On wide screens this stays right under the app's top bar (65px with its border)
+          and looks like part of it. The before: layer is one blurred background
+          behind both, since two separate ones leave a seam where they meet.
+          On phones it's a plain row that scrolls away with the page. */}
+      <div className="lg:sticky lg:top-[65px] lg:z-30 lg:border-b lg:border-line lg:before:absolute lg:before:inset-x-0 lg:before:-top-[65px] lg:before:bottom-0 lg:before:-z-10 lg:before:bg-background/80 lg:before:backdrop-blur-md">
+        <div className="mx-auto w-full max-w-7xl px-4 pt-3 pb-4 md:px-5 md:pt-4 md:pb-6 lg:px-10 lg:py-0 lg:h-13 flex items-center justify-between gap-4">
           <Link
             to="/library"
-            className="inline-flex items-center gap-2 text-xs uppercase tracking-widest text-muted-foreground hover:text-ink"
+            className="inline-flex lg:h-full items-center gap-2 text-xs uppercase tracking-widest text-muted-foreground hover:text-ink"
           >
             <ArrowLeft className="size-3.5" /> Library
           </Link>
@@ -282,21 +286,25 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
             />
           </div>
         </div>
+      </div>
 
+      <div className="mx-auto w-full max-w-7xl px-4 md:px-5 lg:px-10 lg:pt-8">
         {/* On phones the sidebar dissolves (display: contents) so its parts can be
             ordered around the recipe: title, photo, favourite/share, log cook,
             start cooking, scaling, the recipe itself, then cook notes. On wide screens it's a
             normal sticky column in the same order. */}
         <div className="flex flex-col gap-5 md:gap-8 lg:grid lg:grid-cols-[420px_1fr] lg:gap-16">
-          {/* Sticky sidebar */}
-          <aside className="contents lg:block lg:sticky lg:top-24 lg:self-start lg:space-y-6">
+          {/* Sticky sidebar. It's often taller than the window, so it sticks by its
+              bottom edge: it scrolls with the page until its end is in view, then stays.
+              The min height (window minus both bars and gaps) makes a short sidebar fill
+              the window, so that one stays just under the bars instead.
+              The bottom gap matches the page's own (pb-12 in AppShell). */}
+          <aside className="contents lg:block lg:sticky lg:bottom-12 lg:self-end lg:min-h-[calc(100dvh-198px)] lg:space-y-6">
             <div className="lg:hidden">
               <RecipeHeading recipe={recipe} />
             </div>
 
-            <div className="aspect-4/3 md:aspect-16/10 lg:aspect-4/5 rounded-2xl lg:rounded-3xl overflow-hidden ring-1 ring-line bg-muted">
-              <RecipeImage src={recipe.image} alt={recipe.title} loading="eager" />
-            </div>
+            <RecipePhoto recipe={recipe} />
 
             {/* Quick actions stay by the photo, before the cooking starts. */}
             <div className="flex gap-3">
@@ -386,7 +394,11 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
               </div>
 
               {/* New entry composer */}
-              <div className="bg-note rounded-xl ring-1 ring-accent/10 p-3 mb-3 transition focus-within:ring-accent/40">
+              <div
+                className={`bg-note rounded-xl ring-1 ring-accent/10 p-3 mb-3 transition focus-within:ring-accent/40 ${
+                  notes.length === 0 && !notesError ? "lg:mb-0" : ""
+                }`}
+              >
                 <textarea
                   ref={draftRef}
                   rows={3}
@@ -460,7 +472,11 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
 
               <section>
                 <h3 className="font-display text-xl font-medium mb-3 md:mb-6">Preparation</h3>
-                <ol className="space-y-1 md:space-y-2">
+                {/* With no notes below, the last step's padding would add to the gap under
+                    this column, so its text wouldn't end level with the sidebar. */}
+                <ol
+                  className={`space-y-1 md:space-y-2 ${recipeNotes.length === 0 ? "lg:-mb-4" : ""}`}
+                >
                   {recipe.steps.map((step: Step, i: number) => {
                     const isActive = activeStep === i;
                     const startsSection =

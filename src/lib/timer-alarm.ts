@@ -1,5 +1,29 @@
+/** Four quick beeps. In the 1 to 3 kHz range, where phone speakers are loudest and ears most sensitive. */
+const BEEP_HZ = 2400;
+/** When each beep starts within a ring, and how long it lasts, in seconds. */
+const BEEP_STARTS = [0, 0.13, 0.26, 0.39];
+const BEEP_LENGTH = 0.09;
+/** Loudness, up to 1. */
+const BEEP_LEVEL = 0.85;
+/** Milliseconds from the start of one ring to the next. */
+const RING_EVERY = 900;
+/** Buzz, then pause, in milliseconds. Websites can't buzz harder, only for longer. */
+const BUZZ = [500, 150];
+
 let context: AudioContext | null = null;
-let ringing: ReturnType<typeof setInterval> | null = null;
+/** The ring that's playing. Disconnecting it cuts off its remaining beeps. */
+let output: GainNode | null = null;
+let ringing = false;
+let timeout: ReturnType<typeof setTimeout> | undefined;
+
+/** Whether this is a device that can buzz. iPhones don't let websites do it. */
+const canVibrate = () => "vibrate" in navigator && navigator.maxTouchPoints > 0;
+
+/** On iPhones, "playback" sounds even in silent mode; "auto" leaves other apps' audio alone. */
+function setAudioSession(type: "playback" | "auto") {
+  const { audioSession } = navigator as Navigator & { audioSession?: { type: string } };
+  if (audioSession) audioSession.type = type;
+}
 
 /**
  * Lets the alarm make sound later. Phones only allow sound that starts from a
@@ -14,35 +38,56 @@ export function unlockAlarm() {
   }
 }
 
-function beep() {
-  if ("vibrate" in navigator) navigator.vibrate([200, 100, 200]);
+function silence() {
+  clearTimeout(timeout);
+  output?.disconnect();
+  output = null;
+  if (canVibrate()) navigator.vibrate(0);
+}
+
+function playSound() {
+  setAudioSession("playback");
   unlockAlarm();
-  if (context?.state !== "running") return;
-  for (const delay of [0, 0.25]) {
-    const start = context.currentTime + delay;
+  if (!context) return;
+  output?.disconnect();
+  output = context.createGain();
+  output.connect(context.destination);
+
+  for (const at of BEEP_STARTS) {
+    const start = context.currentTime + at;
+    const end = start + BEEP_LENGTH;
     const tone = context.createOscillator();
     const volume = context.createGain();
-    tone.frequency.value = 880;
-    // Fade in and out, or each beep starts and ends with a click.
+    tone.type = "square";
+    tone.frequency.value = BEEP_HZ;
+    // Short ramps at both ends, or each beep starts and stops with a click.
     volume.gain.setValueAtTime(0.0001, start);
-    volume.gain.exponentialRampToValueAtTime(0.4, start + 0.02);
-    volume.gain.exponentialRampToValueAtTime(0.0001, start + 0.18);
-    tone.connect(volume).connect(context.destination);
+    volume.gain.exponentialRampToValueAtTime(BEEP_LEVEL, start + 0.005);
+    volume.gain.setValueAtTime(BEEP_LEVEL, end - 0.01);
+    volume.gain.exponentialRampToValueAtTime(0.0001, end);
+    tone.connect(volume).connect(output);
     tone.start(start);
-    tone.stop(start + 0.2);
+    tone.stop(end);
   }
 }
 
-/** Beeps until stopAlarm. Does nothing if it's already going. */
+function ring() {
+  playSound();
+  if (canVibrate()) navigator.vibrate(BUZZ);
+  timeout = setTimeout(ring, RING_EVERY);
+}
+
+/** Rings until stopAlarm. Does nothing if it's already going. */
 export function startAlarm() {
   if (ringing) return;
-  beep();
-  ringing = setInterval(beep, 1500);
+  silence();
+  ringing = true;
+  ring();
 }
 
 export function stopAlarm() {
   if (!ringing) return;
-  clearInterval(ringing);
-  ringing = null;
-  if ("vibrate" in navigator) navigator.vibrate(0);
+  ringing = false;
+  silence();
+  setAudioSession("auto");
 }

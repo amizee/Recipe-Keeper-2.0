@@ -7,6 +7,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { formatQuantity } from "@/lib/quantity";
 import type { Recipe } from "@/lib/recipes";
 
 /**
@@ -25,7 +26,7 @@ function recipeToText(recipe: Recipe) {
     for (const { qty, unit, name, section } of recipe.ingredients) {
       if (section && section !== currentSection) lines.push("", `${section}:`);
       currentSection = section;
-      lines.push(`- ${[+qty.toFixed(2), unit, name].filter(Boolean).join(" ")}`);
+      lines.push(`- ${[formatQuantity(qty, unit), unit, name].filter(Boolean).join(" ")}`);
     }
   }
 
