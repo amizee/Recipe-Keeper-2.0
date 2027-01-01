@@ -4,7 +4,7 @@ import { CocktailScene } from "@/components/cocktail-scene";
 import { RecipeImage } from "@/components/recipe-image";
 import { useCooks } from "@/lib/cooks";
 import { useRecipes } from "@/lib/recipes";
-import { Search, Link as LinkIcon, ArrowUpRight, ArrowRight, Camera } from "lucide-react";
+import { Search, Plus, ArrowUpRight, ArrowRight, Camera } from "lucide-react";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -94,10 +94,10 @@ function Home() {
             />
             <ActionCard
               to="/import"
-              icon={<LinkIcon className="size-5" />}
-              label="Import from a URL"
-              desc="Paste a link to a recipe page. We pull in the photo, ingredients and steps for you to check before saving."
-              cta="Paste a link"
+              icon={<Plus className="size-5" />}
+              label="Add a recipe"
+              desc="Import from a link, pasted text or a PDF, or type it in yourself. You can check everything before saving."
+              cta="Add recipe"
               accent
             />
           </div>

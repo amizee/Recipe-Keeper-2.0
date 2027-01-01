@@ -1,22 +1,13 @@
 import { useState } from "react";
-import { createFileRoute, Link, useBlocker, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { IngredientEditor } from "@/components/ingredient-editor";
 import { EDITOR_CARD } from "@/components/sectioned-list-editor";
 import { StepsEditor } from "@/components/steps-editor";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { UnsavedChangesDialog } from "@/components/unsaved-changes-dialog";
 import {
   checkRecipeContent,
   createEmptyStep,
@@ -66,14 +57,6 @@ function EditRecipeForm({ recipe }: { recipe: Recipe }) {
   const updateRecipe = useUpdateRecipe();
   const navigate = useNavigate();
 
-  // In-app navigation asks with the dialog below; closing or reloading the tab
-  // can only use the browser's own prompt.
-  const blocker = useBlocker({
-    shouldBlockFn: () => isChanged,
-    enableBeforeUnload: () => isChanged,
-    withResolver: true,
-  });
-
   const save = () => {
     const content = checkRecipeContent(ingredientRows, stepRows);
     if ("error" in content) {
@@ -95,30 +78,10 @@ function EditRecipeForm({ recipe }: { recipe: Recipe }) {
 
   return (
     <>
-      <AlertDialog
-        open={blocker.status === "blocked"}
-        onOpenChange={(open) => {
-          if (!open) blocker.reset?.();
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Leave without saving?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Your changes to {recipe.title} haven't been saved and will be lost.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Keep editing</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => blocker.proceed?.()}
-              className="bg-accent text-accent-foreground hover:bg-accent/90"
-            >
-              Leave
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <UnsavedChangesDialog
+        hasChanges={isChanged}
+        description={`Your changes to ${recipe.title} haven't been saved and will be lost.`}
+      />
       <Link
         to="/recipe/$id"
         params={{ id: recipe.id }}
