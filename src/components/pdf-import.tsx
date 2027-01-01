@@ -8,11 +8,14 @@ import { inspectPdf, MAX_PAGES, readPdf, type PdfInfo, type PdfMethod } from "@/
 /** Chooses a PDF, how to read it and which pages, then reads its text. */
 export function PdfImport({
   onStart,
+  onChooseFile,
   onRead,
   onError,
   onEditText,
 }: {
   onStart: () => void;
+  /** Another file was chosen, so a recipe read from the last one no longer applies. */
+  onChooseFile: () => void;
   onRead: (text: string, method: PdfMethod) => void;
   onError: (error: string) => void;
   /** The user wants to correct the text that was read. */
@@ -58,6 +61,7 @@ export function PdfImport({
 
   const chooseFile = async (chosen: File) => {
     onStart();
+    onChooseFile();
     latestFile.current = chosen;
     setFile(chosen);
     setInfo(null);

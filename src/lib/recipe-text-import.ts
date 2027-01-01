@@ -80,6 +80,8 @@ const PAGE_BUTTON =
 const AUTHOR_LINE = /^(?:(?:recipe )?by|author|source)\s*:?\s+(.{2,40})$/i;
 
 const NUMBERED_STEP = /^(?:step\s*)?(\d{1,2})\s*(?:[.):–-]|$)\s*(?=[^\d\s]|$)/i;
+/** The number of an ingredient in a numbered list: "2. 200g flour". */
+const LIST_NUMBER = /^\d{1,2}[.)]\s+(?=\S)/;
 const STEP_WORD = /^step\s*(\d{1,2})\b\s*[.):–-]?\s*/i;
 /** "1 Preheat the oven": only believed when the numbers count up. */
 const BARE_NUMBERED_STEP = /^(\d{1,2})\s+(?=\p{Lu})/u;
@@ -225,7 +227,7 @@ function splitIntoParts(lines: Line[]): Record<Part, Line[]> {
 
 /** "2 eggs, beaten, 1 cup milk" → "2 eggs, beaten" and "1 cup milk" */
 function splitInlineList(text: string) {
-  const byAmount = text.split(/\s*(?:;|,(?=\s*\d))\s*/);
+  const byAmount = text.split(/\s*(?:;|,(?=\s+\d)|(?<!\d),(?=\d))\s*/);
   const items = byAmount.length > 1 ? byAmount : text.split(/\s*,\s*(?![^(]*\))/);
   return items.map((item) => item.trim().replace(/\.$/, "")).filter(Boolean);
 }
@@ -358,7 +360,12 @@ function readHeader(lines: Line[]) {
 
 function readIngredients(lines: Line[], title: string, wrapped: boolean): DraftIngredient[] {
   const items: { text: string; section: string }[] = [];
-  const content = lines.filter((line) => !isHeaderMeta(line.text));
+  const content = lines
+    .filter((line) => !isHeaderMeta(line.text))
+    .map((line) => {
+      const text = line.text.replace(LIST_NUMBER, "");
+      return text === line.text ? line : { ...line, text, hasBullet: true };
+    });
   const isFull = fullLineTest(content, wrapped);
   const mostHaveBullets = content.filter((line) => line.hasBullet).length > content.length / 2;
   const mostFollowBlank = content.filter((line) => line.afterBlank).length > content.length / 2;

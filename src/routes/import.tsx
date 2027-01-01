@@ -96,14 +96,23 @@ function ImportPage() {
         throw new Error("You must be signed in to save imported recipes.");
       }
 
-      const recipeId = await createAvailableRecipeId(slugifyRecipeId(draft.title));
+      const insertRecipe = (id: string) =>
+        supabase.from("recipes").insert({
+          id,
+          user_id: user.id,
+          ...draftToInsertPayload(draft),
+          cooked_times: 0,
+        });
 
-      const { error: recipeInsertError } = await supabase.from("recipes").insert({
-        id: recipeId,
-        user_id: user.id,
-        ...draftToInsertPayload(draft),
-        cooked_times: 0,
-      });
+      const baseId = slugifyRecipeId(draft.title);
+      let recipeId = await createAvailableRecipeId(baseId);
+      let { error: recipeInsertError } = await insertRecipe(recipeId);
+      if (recipeInsertError?.code === UNIQUE_VIOLATION) {
+        // Ids are shared by all users, but only your own can be looked up. Someone
+        // else has this one, so add something they're very unlikely to have.
+        recipeId = `${baseId}-${Math.random().toString(36).slice(2, 10)}`;
+        ({ error: recipeInsertError } = await insertRecipe(recipeId));
+      }
 
       if (recipeInsertError) {
         throw recipeInsertError;
@@ -142,8 +151,8 @@ function ImportPage() {
       // The form is long, so the message above it may be out of view.
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
-      const reason = err instanceof Error ? err.message : "Save failed.";
-      fail(`Save failed: ${reason}`);
+      console.error("Couldn't save the recipe", err);
+      fail(describeSaveError(err));
     } finally {
       setIsSaving(false);
     }
@@ -174,6 +183,7 @@ function ImportPage() {
           onMethodChange={setMethod}
           onStart={() => setMessage(null)}
           onImported={(from, imported) => setDraft(from, imported)}
+          onDiscard={(from) => setDraft(from, null)}
           onError={(from, error) => setMessage({ method: from, error })}
           onTextPendingChange={setIsTextPending}
         />
@@ -214,6 +224,18 @@ function ImportPage() {
       </div>
     </AppShell>
   );
+}
+
+/** Postgres's code for a value that has to be unique but is already taken. */
+const UNIQUE_VIOLATION = "23505";
+
+/** Supabase's database errors are plain objects with a message, not instances of Error. */
+function describeSaveError(error: unknown) {
+  const reason =
+    typeof error === "object" && error !== null && "message" in error ? error.message : null;
+  return typeof reason === "string" && reason
+    ? `Save failed: ${reason}`
+    : "Save failed. Please try again.";
 }
 
 async function createAvailableRecipeId(baseId: string) {

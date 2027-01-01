@@ -230,7 +230,7 @@ function capitalizeWords(value: string) {
 export function parseIngredientStrings(items: string[], sections: string[]): DraftIngredient[] {
   return items
     .map((raw, index) => ({
-      text: normalizeFractionChars(sanitize(raw)),
+      text: normalizeNumberCommas(normalizeFractionChars(sanitize(raw))),
       section: sections[index] ?? "",
     }))
     .filter(({ text }) => Boolean(text))
@@ -277,6 +277,16 @@ export function normalizeFractionChars(value: string) {
     .replace(/(\d?)\s*([½⅓⅔¼¾⅕⅛⅜⅝⅞])/g, (_, whole: string, frac: string) =>
       whole ? `${whole} ${UNICODE_FRACTIONS[frac]}` : UNICODE_FRACTIONS[frac],
     );
+}
+
+/**
+ * Commas in the amounts of an ingredient: "1,000 g" → "1000 g", "1,5 kg" → "1.5 kg".
+ * Three digits after the comma are thousands, unless it starts with 0: "0,125 l".
+ */
+function normalizeNumberCommas(value: string) {
+  return value
+    .replace(/(?<![\d.,])[1-9]\d{0,2}(?:,\d{3})+(?![\d,])/g, (number) => number.replace(/,/g, ""))
+    .replace(/(?<![\d.,])(\d+),(\d{1,3})(?![\d,])/g, "$1.$2");
 }
 
 /** "2/3" → "0.67", "1 1/2" → "1.5" */

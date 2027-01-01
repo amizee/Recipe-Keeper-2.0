@@ -33,6 +33,7 @@ export function ImportMethods({
   onMethodChange,
   onStart,
   onImported,
+  onDiscard,
   onError,
   onTextPendingChange,
 }: {
@@ -41,6 +42,8 @@ export function ImportMethods({
   /** An import began, so earlier messages no longer apply. */
   onStart: () => void;
   onImported: (method: ImportMethod, draft: ImportDraft) => void;
+  /** What was imported before no longer matches what's chosen. */
+  onDiscard: (method: ImportMethod) => void;
   onError: (method: ImportMethod, error: string) => void;
   /** Whether the text box holds something that hasn't been imported yet. */
   onTextPendingChange: (isPending: boolean) => void;
@@ -124,6 +127,7 @@ export function ImportMethods({
       <MethodPanel value="pdf">
         <PdfImport
           onStart={onStart}
+          onChooseFile={() => onDiscard("pdf")}
           onError={(error) => onError("pdf", error)}
           onRead={(pdfText, readingMethod) => {
             const draft = readText(pdfText, "pdf", true);
